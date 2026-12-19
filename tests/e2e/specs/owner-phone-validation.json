@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "owner-phone-validation",
+    "kind": "interactive",
+    "goal": "An invalid phone number is rejected and the saved phone stays",
+    "requirementIndexes": [
+      0
+    ],
+    "acceptanceCriteriaIndexes": [
+      0
+    ],
+    "steps": [
+      "Sign in",
+      "Open My details",
+      "Save the phone number 12 and press Save details"
+    ],
+    "checks": [
+      {
+        "afterStep": 0,
+        "expectText": "Invoices"
+      },
+      {
+        "afterStep": 1,
+        "expectText": "My details"
+      },
+      {
+        "afterStep": 2,
+        "expectText": "9800000000"
+      }
+    ]
+  }
+}

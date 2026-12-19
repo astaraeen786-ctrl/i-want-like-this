@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "second-user-own-data",
+    "kind": "interactive",
+    "goal": "A second user sees none of the first user's invoices or contact details",
+    "requirementIndexes": [],
+    "acceptanceCriteriaIndexes": [],
+    "persona": "second-user",
+    "steps": [
+      "Sign in",
+      "Open My details"
+    ],
+    "checks": [
+      {
+        "afterStep": 0,
+        "expectText": "No invoices yet"
+      },
+      {
+        "afterStep": 0,
+        "expectNoText": "Acme Supplies"
+      },
+      {
+        "afterStep": 1,
+        "expectText": "My details"
+      },
+      {
+        "afterStep": 1,
+        "expectNoText": "owner@example.com"
+      }
+    ]
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-19T19:02:47.877Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "type",
+        "summary": "type \"How much should I charge for delivery\" into textbox \"Ask a business question\"",
+        "target": {
+          "role": "textbox",
+          "name": "Ask a business question",
+          "placeholder": "Ask a business question"
+        },
+        "value": "How much should I charge for delivery"
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Send\"",
+        "target": {
+          "role": "button",
+          "name": "Send"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "voice-language-and-read-aloud.e2e.ts::voice-language-and-read-aloud",
+      "targetId": "web",
+      "instructionDigest": "7d432bef97a72b2d2957ddd8a937bfc933b690ef28d93e1f4871da509aeeefe9",
+      "paramsDigest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "caffeine-inference.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Typed \"How much should I charge for delivery\" into the Assistant question box and pressed Send. The chat now shows the question and the reply \"Mock AI reply to: How much should I charge for delivery\"; Read aloud is enabled.",
+    "startPath": "/assistant",
+    "endPath": "/assistant",
+    "endAnchors": [
+      {
+        "text": "How much should I charge for delivery"
+      },
+      {
+        "text": "Mock AI reply to: How much should I charge for delivery"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "Ask your first question to get started."
+      },
+      {
+        "text": "Summarize this month"
+      },
+      {
+        "text": "Draft a payment reminder"
+      },
+      {
+        "text": "What is my biggest expense?"
+      }
+    ],
+    "endWaitMs": 11580,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "403fcccf39e2650a7e389bda5a9246bfe8c725769a98b3a749be67a096c16423",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "aec5acc8a8d7ba14d388c35095196d67ae7ad7199ff1168a3230addcf190cf8d",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

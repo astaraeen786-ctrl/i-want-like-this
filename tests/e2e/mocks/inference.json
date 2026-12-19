@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "flowId": "assistant-ask-and-reopen",
+      "match": "price",
+      "reply": "Charge 500 rupees for delivery."
+    }
+  ]
+}

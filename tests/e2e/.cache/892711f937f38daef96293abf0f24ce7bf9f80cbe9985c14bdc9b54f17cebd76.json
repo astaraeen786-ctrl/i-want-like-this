@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-19T20:14:40.666Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tool",
+        "summary": "tool type (run-time value)",
+        "derived": "minted-token"
+      },
+      {
+        "name": "tap",
+        "summary": "tap button \"Verify email\"",
+        "target": {
+          "role": "button",
+          "name": "Verify email"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "owner-save-and-verify.e2e.ts::owner-save-and-verify",
+      "targetId": "web",
+      "instructionDigest": "a46de6c8014ed1860faa6d02292b4eb6a36c1b456172fa894ae87e5dc8d40ee3",
+      "paramsDigest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "caffeine-inference.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Entered the shown verification code 129865 into the Verification code field and pressed \"Verify email\". The page now shows Email \"Verified\" and an \"Email verified\" message; the code field and Verify button are gone. Did not open My details.",
+    "startPath": "/contact",
+    "endPath": "/contact",
+    "endAnchors": [
+      {
+        "text": "Verified"
+      },
+      {
+        "text": "Email verified"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "Not verified"
+      },
+      {
+        "text": "Your verification code is 129865"
+      },
+      {
+        "text": "Verification code"
+      },
+      {
+        "role": "textbox",
+        "name": "Verification code",
+        "placeholder": "123456",
+        "inputPurpose": "one-time-code"
+      },
+      {
+        "role": "button",
+        "name": "Verify email"
+      }
+    ],
+    "endWaitMs": 11172,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "403fcccf39e2650a7e389bda5a9246bfe8c725769a98b3a749be67a096c16423",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "aec5acc8a8d7ba14d388c35095196d67ae7ad7199ff1168a3230addcf190cf8d",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

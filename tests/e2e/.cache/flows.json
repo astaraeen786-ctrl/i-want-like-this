@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "flows": {
+    "assistant-ask-and-reopen": {
+      "flowId": "assistant-ask-and-reopen",
+      "specDigest": "d1cfc450d01a22ebe237588c817bfd982ac268e51173a4acdc012e32d8f8312f",
+      "status": "recorded",
+      "recordedAt": "2026-12-19T19:29:05.404Z",
+      "recordedBy": "deepseek-v4.1-flash",
+      "entries": [
+        "11318226ddfe33de12fabbfc7a10d9dd05d058b4f87c13c14d788ab89b4b620d.json",
+        "28fa82e2d8aa494237582cc40232d429611423fc463413fa8c90ae71d19a5088.json",
+        "3afe47b29e1b1bcbffd7226a2d001f57e0ed0ff0ea7160b0168c0e93c06ea6d1.json",
+        "aafc1c1f7f0f177cf81a1db31bb3b9a9699c64d36cbb21278cde0a1387a5efb3.json"
+      ],
+      "ranAfter": [
+        "signed-out-gate",
+        "signed-out-prompt"
+      ],
+      "ranWith": [
+        "signed-out-gate",
+        "signed-out-prompt"
+      ],
+      "passedTree": "759ba8dcdbaba4be77da297ed96ba1b562ccd575",
+      "visitedPaths": [
+        "/",
+        "/assistant"
+      ]
+    },
+    "invoice-math-check": {
+      "flowId": "invoice-math-check",
+      "specDigest": "65241364d4bf8934ddd023a7beda8809702189df87607eb8b00761ee72865ff9",
+      "status": "recorded",
+      "recordedAt": "2026-12-19T19:29:05.405Z",
+      "recordedBy": "deepseek-v4.1-flash",
+      "entries": [
+        "56e9dfbc3c82338e5878dc5cb1f2133de55a241af0cf89c4510a6e44c3b953a3.json",
+        "a04f8a93ed9b4acdb13332d85e11ce9a766640ac0a829496eebb343f60c79de5.json",
+        "cdc8c3b25f31ae80d6ecbb16d40730afa5c535db28147932714e3e022f05a122.json",
+        "28110b8adf0640d2b7141e4ff38e6f0076f79df4de9ab01fe6802ec8259562f8.json"
+      ],
+      "ranAfter": [
+        "assistant-ask-and-reopen",
+        "signed-out-gate",
+        "signed-out-prompt",
+        "voice-language-and-read-aloud"
+      ],
+      "ranWith": [
+        "assistant-ask-and-reopen",
+        "signed-out-gate",
+        "signed-out-prompt",
+        "voice-language-and-read-aloud"
+      ],
+      "passedTree": "759ba8dcdbaba4be77da297ed96ba1b562ccd575",
+      "visitedPaths": [
+        "/",
+        "/invoices/0"
+      ]
+    },
+    "owner-phone-validation": {
+      "flowId": "owner-phone-validation",
+      "specDigest": "96469b069ac014fd3f6a6c70a4d823817678d3d7506135db43d5b01ba912e034",
+      "status": "recorded",
+      "recordedAt": "2026-12-19T20:15:19.710Z",
+      "recordedBy": "deepseek-v4.1-flash",
+      "entries": [
+        "06cd1553d4ae90086733cc8e2708b448c60142e0cb82526eaf529a5519f9d886.json",
+        "b6cf166fba35e90af1057bbbc560cb6ba4cd1d9e44d9166f414cd6255aad69d8.json",
+        "c5b2f8dcc2e026a946ed8be0df26d8e3dd8a96690021605c20b8a05329c4f63c.json"
+      ],
+      "ranAfter": [
+        "owner-save-and-verify"
+      ],
+      "ranWith": [
+        "owner-save-and-verify"
+      ]
+    },
+    "owner-save-and-verify": {
+      "flowId": "owner-save-and-verify",
+      "specDigest": "1e3ff1e132707654f1740355dc3b1375c2b10cbb65e6ef4c6ff6196e10b1c3fe",
+      "status": "recorded",
+      "recordedAt": "2026-12-19T20:15:19.705Z",
+      "recordedBy": "deepseek-v4.1-flash",
+      "entries": [
+        "a700a6a3467899f0aaee4e98c5c96d0a258de466ea3e2699bddf518740440535.json",
+        "1831c3406c12eb0639228fc791bba38c453bca552e51ea77f4e7cd656bc5f377.json",
+        "9f103148a01baed318c009afc9c38623396b78c9046ea06785d510b88fb9f6ad.json",
+        "2d9bc5ea7860f2795f59703d4a20e519e2779b6f8322054195c54cfecd37289a.json",
+        "892711f937f38daef96293abf0f24ce7bf9f80cbe9985c14bdc9b54f17cebd76.json"
+      ],
+      "noChangeSteps": [
+        6
+      ],
+      "ranAfter": [],
+      "ranWith": []
+    },
+    "second-user-own-data": {
+      "flowId": "second-user-own-data",
+      "specDigest": "f9ea6656e529db869de8af60941b84b58931df6c5828765d2c681f834b05f8a3",
+      "status": "recorded",
+      "recordedAt": "2026-12-19T20:05:36.373Z",
+      "recordedBy": "deepseek-v4.1-flash",
+      "entries": [
+        "aeea08f4c7db3c1e354acef7641b2c9a3ef8a7e94200a599235616f4888f140a.json",
+        "b4060a13201f6bc652082261a4724e2fab181d9d5063a1bc2f32aaf509b5e2cb.json"
+      ],
+      "ranAfter": [
+        "assistant-ask-and-reopen",
+        "invoice-math-check",
+        "second-user-own-details",
+        "second-user-own-invoices",
+        "signed-out-gate",
+        "signed-out-prompt",
+        "voice-language-and-read-aloud"
+      ],
+      "ranWith": [
+        "assistant-ask-and-reopen",
+        "invoice-math-check",
+        "second-user-own-details",
+        "second-user-own-invoices",
+        "signed-out-gate",
+        "signed-out-prompt",
+        "voice-language-and-read-aloud"
+      ],
+      "passedTree": "759ba8dcdbaba4be77da297ed96ba1b562ccd575",
+      "visitedPaths": [
+        "/",
+        "/contact"
+      ]
+    },
+    "second-user-own-details": {
+      "flowId": "second-user-own-details",
+      "specDigest": "4ef70357d92373b64e20fd57f7a595cef7c1d0fd1a8e405435c6aa86c2bced43",
+      "status": "recorded",
+      "recordedAt": "2026-12-19T20:05:36.359Z",
+      "recordedBy": "deepseek-v4.1-flash",
+      "entries": [
+        "0fd807ff59b7138df1c4544b09e8c6930605c3bffd0f6171d8a60c8a20c25571.json",
+        "c8f1398f75cb2d274b22fa7984bf6df23e3cfc45c2955efe052b090c86a96d01.json"
+      ],
+      "ranAfter": [
+        "assistant-ask-and-reopen",
+        "invoice-math-check",
+        "second-user-own-invoices",
+        "signed-out-gate",
+        "signed-out-prompt",
+        "voice-language-and-read-aloud"
+      ],
+      "ranWith": [
+        "assistant-ask-and-reopen",
+        "invoice-math-check",
+        "second-user-own-invoices",
+        "signed-out-gate",
+        "signed-out-prompt",
+        "voice-language-and-read-aloud"
+      ],
+      "passedTree": "759ba8dcdbaba4be77da297ed96ba1b562ccd575",
+      "visitedPaths": [
+        "/",
+        "/contact"
+      ]
+    },
+    "second-user-own-invoices": {
+      "flowId": "second-user-own-invoices",
+      "specDigest": "82290cad675502f29dd317f47c67cae3cfc63d73f88004861e53963fa0034130",
+      "status": "recorded",
+      "recordedAt": "2026-12-19T19:00:06.676Z",
+      "recordedBy": "deepseek-v4.1-flash",
+      "entries": [
+        "2da6542f1595e51d05f917f5ff5c9c7c35f865e0df1fd39d869b5c21f48a33a8.json"
+      ],
+      "ranAfter": [
+        "assistant-ask-and-reopen",
+        "invoice-math-check",
+        "signed-out-gate",
+        "signed-out-prompt",
+        "voice-language-and-read-aloud"
+      ],
+      "ranWith": [
+        "assistant-ask-and-reopen",
+        "invoice-math-check",
+        "signed-out-gate",
+        "signed-out-prompt",
+        "voice-language-and-read-aloud"
+      ],
+      "passedTree": "759ba8dcdbaba4be77da297ed96ba1b562ccd575",
+      "visitedPaths": [
+        "/"
+      ]
+    },
+    "signed-out-gate": {
+      "flowId": "signed-out-gate",
+      "specDigest": "ba54c0918abc98119d50160bbaf6a0939efd7151b66f92f2c3e1636f6298a7d9",
+      "status": "recorded",
+      "recordedAt": "2026-12-19T19:00:06.680Z",
+      "recordedBy": "deepseek-v4.1-flash",
+      "entries": [
+        "eec9e3fe75c17480ab57e3b706f543ef493c6dc605481a0b6c6f1416f556e7b6.json"
+      ],
+      "ranAfter": [],
+      "ranWith": [],
+      "passedTree": "759ba8dcdbaba4be77da297ed96ba1b562ccd575",
+      "visitedPaths": [
+        "/",
+        "/assistant"
+      ],
+      "readOnly": true
+    },
+    "signed-out-prompt": {
+      "flowId": "signed-out-prompt",
+      "specDigest": "4c707634ba309b3ccac2c094572058fb77712c496e4033a09f6af490b497634a",
+      "status": "recorded",
+      "recordedAt": "2026-12-19T19:24:27.660Z",
+      "recordedBy": "deepseek-v4.1-flash",
+      "entries": [
+        "953ca07ea64365dd2a1cdc56d03c8cf080b6f25eee1c872f1799f20a25a5b52e.json",
+        "52b6ab100860107d0c84e834a643b3394b1539d4a623efb5def9e7919a9196ab.json"
+      ],
+      "ranAfter": [
+        "signed-out-gate"
+      ],
+      "ranWith": [
+        "signed-out-gate"
+      ],
+      "passedTree": "759ba8dcdbaba4be77da297ed96ba1b562ccd575",
+      "visitedPaths": [
+        "/"
+      ]
+    },
+    "voice-language-and-read-aloud": {
+      "flowId": "voice-language-and-read-aloud",
+      "specDigest": "3e1925c5d16c9fa02e198e9be706255ffa160dc7095c851ed7f19296505629ab",
+      "status": "recorded",
+      "recordedAt": "2026-12-19T19:29:05.404Z",
+      "recordedBy": "deepseek-v4.1-flash",
+      "entries": [
+        "983a72edab2d3b15ffde8a5589b7931b856136b2ae53c4e4fc957ea6d43f975a.json",
+        "34f129e5f079820cfb729bb23ede412d4277bc0eb9e761f17a7f1286e1f8bbc9.json",
+        "f0d707d8939bda0eb946df2e99e181fa124e278f990235aa9e13997fc2f6712a.json",
+        "aaa8b83dafee4c5e7a96308b2273e693a355ef9c9b0612878b2c90bfa5310f74.json",
+        "9917633d418a620d57ef43241183e9206e3d6b27b760675fabb7d6e1ddf201ec.json"
+      ],
+      "ranAfter": [
+        "assistant-ask-and-reopen",
+        "signed-out-gate",
+        "signed-out-prompt"
+      ],
+      "ranWith": [
+        "assistant-ask-and-reopen",
+        "signed-out-gate",
+        "signed-out-prompt"
+      ],
+      "passedTree": "759ba8dcdbaba4be77da297ed96ba1b562ccd575",
+      "visitedPaths": [
+        "/",
+        "/assistant"
+      ]
+    }
+  }
+}

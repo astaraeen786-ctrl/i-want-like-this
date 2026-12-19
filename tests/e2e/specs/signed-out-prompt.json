@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "signed-out-prompt",
+    "kind": "interactive",
+    "goal": "A signed-out visitor is prompted to sign in and sees no invoices",
+    "requirementIndexes": [],
+    "acceptanceCriteriaIndexes": [],
+    "steps": [
+      "Sign in",
+      "Sign out"
+    ],
+    "checks": [
+      {
+        "afterStep": 0,
+        "expectText": "Upload invoice PDF"
+      },
+      {
+        "afterStep": 1,
+        "expectText": "Sign in"
+      },
+      {
+        "afterStep": 1,
+        "expectNoText": "Upload invoice PDF"
+      },
+      {
+        "afterStep": 1,
+        "expectNoText": "Export CSV"
+      }
+    ]
+  }
+}

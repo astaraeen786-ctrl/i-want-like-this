@@ -1,0 +1,88 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Title (invoice.pdf) /Producer (caffeine e2e fixtures) >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 2819 >>
+stream
+BT
+/F1 16 Tf
+56 742 Td
+(invoice.pdf - page 1 of 1) Tj
+/F1 11 Tf
+14 TL
+0 -10 Td
+T* (Acme Supplies) Tj
+T* (Invoice date 2026-03-04) Tj
+T* (Subtotal 100.00) Tj
+T* (Tax 10.00) Tj
+T* (Total 120.00) Tj
+T* () Tj
+T* (1. Velit ad esse fugiat consequat ut reprehenderit anim fugiat non culpa anim ad. Pariatur) Tj
+T* (ex irure eiusmod aute sed fugiat deserunt lorem est magna do reprehenderit. Eiusmod elit) Tj
+T* (ullamco excepteur officia sint ipsum.) Tj
+T* () Tj
+T* (2. Proident cupidatat pariatur nostrud et reprehenderit occaecat deserunt ad occaecat in) Tj
+T* (ex ex. Incididunt ut enim fugiat quis mollit aute ipsum enim. Cillum sint laboris laboris) Tj
+T* (id cupidatat aliquip reprehenderit fugiat ea adipiscing. Voluptate ullamco sint dolore) Tj
+T* (irure sunt velit cillum.) Tj
+T* () Tj
+T* (3. Ad esse occaecat deserunt excepteur nostrud reprehenderit tempor esse nulla sint) Tj
+T* (aliquip proident incididunt. Laborum quis occaecat est occaecat deserunt et consequat) Tj
+T* (commodo nulla exercitation lorem. Labore incididunt commodo velit sunt voluptate laborum) Tj
+T* (voluptate occaecat officia enim labore sunt. Cillum veniam commodo anim mollit et mollit) Tj
+T* (non sint fugiat adipiscing. Cillum incididunt veniam aute officia proident.) Tj
+T* () Tj
+T* (4. Cillum cupidatat ut ea magna nisi enim pariatur exercitation id sint. Est id nisi et) Tj
+T* (non voluptate aute magna velit cillum voluptate dolore dolor. Qui laboris id magna cillum) Tj
+T* (et commodo cupidatat.) Tj
+T* () Tj
+T* (5. Nisi proident aute sint nisi eiusmod deserunt culpa enim esse ipsum. Magna ea do duis) Tj
+T* (sint excepteur lorem pariatur lorem adipiscing laborum excepteur sint. Anim nostrud mollit) Tj
+T* (ea quis anim sint. Magna ea labore sit magna laboris occaecat minim. Minim nulla mollit) Tj
+T* (nostrud nostrud laborum.) Tj
+T* () Tj
+T* (6. Ea laborum in velit ad voluptate sint mollit cupidatat voluptate est ad deserunt) Tj
+T* (pariatur. Ipsum eiusmod exercitation consectetur do minim ipsum et deserunt quis. Quis) Tj
+T* (quis lorem veniam exercitation cillum. Cillum elit pariatur elit amet nisi non enim elit.) Tj
+T* () Tj
+T* (7. Minim irure sed fugiat nulla consectetur sint magna velit dolore. Minim lorem) Tj
+T* (incididunt ut sed ea. Fugiat non voluptate non ex ad sit est dolor duis laborum ea.) Tj
+T* (Occaecat elit dolor sit cillum anim aute minim excepteur culpa excepteur.) Tj
+T* () Tj
+T* (8. Enim laboris ullamco ullamco elit cillum magna voluptate ullamco. Aliqua ut et in) Tj
+T* (pariatur magna aliqua incididunt elit eiusmod nostrud do nisi. Sunt culpa sint est aliquip) Tj
+T* (velit commodo nisi sed. Anim mollit enim aliqua est anim adipiscing qui est cillum) Tj
+T* (pariatur voluptate irure.) Tj
+T* () Tj
+T* (9. Proident cillum reprehenderit non consectetur ad fugiat. Quis aliquip sint incididunt) Tj
+ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000121 00000 n 
+0000000218 00000 n 
+0000000294 00000 n 
+0000000420 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R /Info 4 0 R >>
+startxref
+3291
+%%EOF

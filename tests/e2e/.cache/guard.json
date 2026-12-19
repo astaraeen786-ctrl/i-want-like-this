@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "flows": {
+    "assistant-ask-and-reopen": {
+      "plan": [
+        "4502742e49073e4f",
+        "d992c7f8c01d2792"
+      ],
+      "last": "passed"
+    },
+    "invoice-math-check": {
+      "plan": [
+        "4502742e49073e4f",
+        "4f721f9ee117e9c0"
+      ],
+      "last": "passed"
+    },
+    "owner-phone-validation": {
+      "plan": [
+        "12b713963430c751",
+        "df16de704dd8d6a8"
+      ],
+      "last": "passed"
+    },
+    "owner-save-and-verify": {
+      "plan": [
+        "12b713963430c751",
+        "4832e6f6390201bb",
+        "62f77a5943f8539a",
+        "7bf1635ecde49b5b",
+        "df16de704dd8d6a8",
+        "f143fc0fc0129489"
+      ],
+      "last": "passed"
+    },
+    "second-user-own-data": {
+      "plan": [
+        "0ce9997ffd2521c3",
+        "33b31e02ff413dae",
+        "a160f5a10e447f3f"
+      ],
+      "last": "passed"
+    },
+    "second-user-own-details": {
+      "plan": [
+        "33b31e02ff413dae",
+        "ba02d379bfb1079e"
+      ],
+      "last": "passed"
+    },
+    "second-user-own-invoices": {
+      "plan": [
+        "35757e1ba418135a",
+        "85ea81fbe273ed28",
+        "8f62af33ed0bf095",
+        "937d71f9e9f59cae"
+      ],
+      "last": "passed"
+    },
+    "signed-out-gate": {
+      "plan": [
+        "ba02d379bfb1079e",
+        "f5921a96406388bb",
+        "f5e43603b0a5f28b"
+      ],
+      "last": "passed"
+    },
+    "signed-out-prompt": {
+      "plan": [
+        "0ce9997ffd2521c3",
+        "a160f5a10e447f3f"
+      ],
+      "last": "passed"
+    },
+    "voice-language-and-read-aloud": {
+      "plan": [
+        "4502742e49073e4f",
+        "6ba18ceaada8a003"
+      ],
+      "last": "passed"
+    }
+  },
+  "order": [
+    "signed-out-gate",
+    "signed-out-prompt",
+    "assistant-ask-and-reopen",
+    "voice-language-and-read-aloud",
+    "invoice-math-check",
+    "second-user-own-invoices",
+    "second-user-own-details",
+    "second-user-own-data",
+    "owner-save-and-verify",
+    "owner-phone-validation"
+  ]
+}

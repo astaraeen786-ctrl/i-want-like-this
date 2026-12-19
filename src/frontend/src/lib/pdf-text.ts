@@ -1,0 +1,125 @@
+/**
+ * Browser-side PDF text extraction.
+ *
+ * Strategy (dependency-light, no pdfjs):
+ *  1. Read the raw bytes and scan for `stream … endstream` blocks.
+ *  2. Inflate FlateDecode streams with the native `DecompressionStream("deflate")`.
+ *  3. Pull text out of the content-stream operators `Tj`, `TJ` and `'`.
+ *
+ * This handles the common case of text-based invoices (compressed or not).
+ * Scanned/image-only PDFs yield no text — that is expected: the caller still
+ * uploads with empty text and the backend flags the invoice for review.
+ */
+
+const decoder = new TextDecoder("latin1");
+
+/** Inflate a raw deflate stream; returns null when the browser cannot decode it. */
+async function inflate(bytes: Uint8Array): Promise<Uint8Array | null> {
+  if (typeof DecompressionStream === "undefined") return null;
+  try {
+    const stream = new Blob([new Uint8Array(bytes)])
+      .stream()
+      .pipeThrough(new DecompressionStream("deflate"));
+    const buffer = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buffer);
+  } catch {
+    return null;
+  }
+}
+
+/** Decode a PDF literal string body, handling escapes and octal codes. */
+function decodeLiteral(raw: string): string {
+  let out = "";
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch !== "\\") {
+      out += ch;
+      continue;
+    }
+    const next = raw[i + 1];
+    if (next === undefined) break;
+    if (next === "n") out += "\n";
+    else if (next === "r") out += "\r";
+    else if (next === "t") out += "\t";
+    else if (next === "b") out += "\b";
+    else if (next === "f") out += "\f";
+    else if (next === "(" || next === ")" || next === "\\") out += next;
+    else if (/[0-7]/.test(next)) {
+      const octal = raw.slice(i + 1, i + 4).match(/^[0-7]{1,3}/)?.[0] ?? "";
+      out += String.fromCharCode(Number.parseInt(octal, 8));
+      i += octal.length;
+      continue;
+    } else out += next;
+    i += 1;
+  }
+  return out;
+}
+
+/** Extract text from a decoded PDF content stream. */
+function extractFromContent(content: string): string {
+  const parts: string[] = [];
+  // `(text) Tj` and `(text) '`
+  const showText = /\((?:\\.|[^\\()])*\)\s*(?:Tj|')/g;
+  for (const match of content.matchAll(showText)) {
+    const literal = match[0].slice(1, match[0].lastIndexOf(")"));
+    parts.push(decodeLiteral(literal));
+  }
+  // `[(a) -20 (b)] TJ`
+  const showArray = /\[((?:\\.|[^\]])*)\]\s*TJ/g;
+  for (const match of content.matchAll(showArray)) {
+    const inner = match[1];
+    const pieces: string[] = [];
+    for (const piece of inner.matchAll(/\((?:\\.|[^\\()])*\)/g)) {
+      pieces.push(decodeLiteral(piece[0].slice(1, -1)));
+    }
+    parts.push(pieces.join(""));
+  }
+  return parts.join("\n");
+}
+
+/** Find every `stream … endstream` payload in the raw PDF bytes. */
+function findStreams(bytes: Uint8Array): Uint8Array[] {
+  const text = decoder.decode(bytes);
+  const streams: Uint8Array[] = [];
+  const marker = /stream\r?\n/g;
+  let match = marker.exec(text);
+  while (match !== null) {
+    const start = match.index + match[0].length;
+    const end = text.indexOf("endstream", start);
+    if (end === -1) break;
+    streams.push(bytes.subarray(start, end));
+    marker.lastIndex = end + "endstream".length;
+    match = marker.exec(text);
+  }
+  return streams;
+}
+
+/**
+ * Extract plain text from a PDF file. Returns an empty string when the PDF has
+ * no extractable text (e.g. a scan) so the upload can still proceed.
+ */
+export async function extractPdfText(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const chunks: string[] = [];
+
+  for (const stream of findStreams(bytes)) {
+    // Try the raw stream first (uncompressed content), then inflate it.
+    const raw = decoder.decode(stream);
+    const rawText = extractFromContent(raw);
+    if (rawText.trim()) {
+      chunks.push(rawText);
+      continue;
+    }
+    const inflated = await inflate(stream);
+    if (inflated) {
+      const inflatedText = extractFromContent(decoder.decode(inflated));
+      if (inflatedText.trim()) chunks.push(inflatedText);
+    }
+  }
+
+  return chunks
+    .join("\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

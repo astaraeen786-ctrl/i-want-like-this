@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "owner-save-and-verify",
+    "kind": "interactive",
+    "goal": "Save the phone, see the sign-in email, get a code shown, and verify the email",
+    "requirementIndexes": [
+      0,
+      1
+    ],
+    "acceptanceCriteriaIndexes": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "steps": [
+      "Sign in",
+      "Open My details",
+      "Save the phone number 9800000000 and press Save details",
+      "Press Send code",
+      "Enter the verification code the page shows and press Verify email",
+      "Reload the page",
+      "Open My details"
+    ],
+    "checks": [
+      {
+        "afterStep": 0,
+        "expectText": "Invoices"
+      },
+      {
+        "afterStep": 1,
+        "expectText": "My details"
+      },
+      {
+        "afterStep": 2,
+        "expectText": "9800000000"
+      },
+      {
+        "afterStep": 2,
+        "expectText": "Provided"
+      },
+      {
+        "afterStep": 3,
+        "expectText": "Verification code"
+      },
+      {
+        "afterStep": 4,
+        "expectText": "Verified"
+      },
+      {
+        "afterStep": 5,
+        "expectText": "Invoices"
+      },
+      {
+        "afterStep": 6,
+        "expectText": "9800000000"
+      },
+      {
+        "afterStep": 6,
+        "expectText": "Verified"
+      }
+    ]
+  }
+}

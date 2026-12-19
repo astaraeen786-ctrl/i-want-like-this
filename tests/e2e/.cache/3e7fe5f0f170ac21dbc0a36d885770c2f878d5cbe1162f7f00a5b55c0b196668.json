@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-19T19:21:19.678Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap link \"My details\"",
+        "target": {
+          "role": "link",
+          "name": "My details"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "owner-save-and-verify.e2e.ts::owner-save-and-verify",
+      "targetId": "web",
+      "instructionDigest": "fc713260c8c29f5f19576d9ab5ab0b1bb9b3844a532cff138a55c58e38cc3843",
+      "paramsDigest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "caffeine-inference.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Tapped \"My details\" in the nav; the My details page (/contact) opened with Phone number and Email address fields, a Save details button, and the note \"Your details are not linked yet.\"",
+    "startPath": "/",
+    "endPath": "/contact",
+    "endAnchors": [
+      {
+        "role": "heading",
+        "name": "My details"
+      },
+      {
+        "text": "Link your own phone and email so we can reach you."
+      },
+      {
+        "text": "Phone number"
+      },
+      {
+        "role": "textbox",
+        "name": "Phone number",
+        "placeholder": "+977 98•• ••• •••"
+      },
+      {
+        "text": "Email address"
+      },
+      {
+        "role": "textbox",
+        "name": "Email address",
+        "placeholder": "you@business.com"
+      },
+      {
+        "role": "button",
+        "name": "Save details"
+      },
+      {
+        "text": "Your details are not linked yet. Add a phone number and email above."
+      }
+    ],
+    "goneAnchors": [
+      {
+        "role": "heading",
+        "name": "Invoices"
+      },
+      {
+        "text": "Upload a PDF and we’ll read the vendor, date, line items, tax and total — then check the arithmetic for you."
+      },
+      {
+        "text": "Upload invoice PDF"
+      },
+      {
+        "text": "Drag a PDF here, or choose a file. Only PDF invoices are accepted."
+      },
+      {
+        "role": "button",
+        "name": "Choose PDF"
+      },
+      {
+        "role": "heading",
+        "name": "Your invoices"
+      },
+      {
+        "text": "0 invoices"
+      },
+      {
+        "text": "Approve an invoice to export"
+      }
+    ],
+    "endWaitMs": 10644,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "403fcccf39e2650a7e389bda5a9246bfe8c725769a98b3a749be67a096c16423",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "aec5acc8a8d7ba14d388c35095196d67ae7ad7199ff1168a3230addcf190cf8d",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

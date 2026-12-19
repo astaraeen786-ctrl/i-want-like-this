@@ -1,0 +1,316 @@
+// Version: 4.0.0
+type AccessControlState__204832294 =
+  {
+    var adminAssigned : Bool;
+    userRoles : Map__708614415<Principal, UserRole__256279894>
+  };
+type Conversation__782765712 =
+  {
+    createdAt : Timestamp__301639476;
+    id : Id__389469852;
+    owner : Principal;
+    title : Text;
+    updatedAt : Timestamp__301639476
+  };
+type Data__788600287<K, V> =
+  {var count : Nat__402453670; kvs : [var ?(K, V)]};
+type EmailCode__53436100 =
+  {
+    attempts : Nat;
+    code : Text;
+    email : Text;
+    expiresAt : Timestamp__301639476
+  };
+type EmailCode__821676389 =
+  {attempts : Nat; code : Text; email : Text; expiresAt : Int};
+type EmailCode__933972876 =
+  {attempts : Nat; code : Text; email : Text; expiresAt : Int};
+type Id__389469852 = Nat;
+type Internal__490304972<K, V> =
+  {children : [var ?Node__431649168<K, V>]; data : Data__788600287<K, V>};
+type Invoice__107379741 =
+  {
+    approved : Bool;
+    createdAt : Int;
+    fileHash : Text;
+    fileName : Text;
+    id : Nat;
+    invoiceDate : Text;
+    items : [LineItem__936506877];
+    needsReview : Bool;
+    owner : Principal;
+    tax : Int;
+    total : Int;
+    updatedAt : Int;
+    vendor : Text
+  };
+type Invoice__193448169 =
+  {
+    approved : Bool;
+    createdAt : Int;
+    fileHash : Text;
+    fileName : Text;
+    id : Nat;
+    invoiceDate : Text;
+    items : [LineItem__224636544];
+    needsReview : Bool;
+    owner : Principal;
+    tax : Int;
+    total : Int;
+    updatedAt : Int;
+    vendor : Text
+  };
+type Invoice__264085865 =
+  {
+    approved : Bool;
+    createdAt : Timestamp__301639476;
+    fileHash : Text;
+    fileName : Text;
+    id : Id__389469852;
+    invoiceDate : Text;
+    items : [LineItem__987908394];
+    needsReview : Bool;
+    owner : Principal;
+    tax : Int;
+    total : Int;
+    updatedAt : Timestamp__301639476;
+    vendor : Text
+  };
+type Invoice__33941196 =
+  {
+    approved : Bool;
+    createdAt : Int;
+    fileHash : Text;
+    fileName : Text;
+    id : Nat;
+    invoiceDate : Text;
+    items : [LineItem__395593317];
+    needsReview : Bool;
+    owner : Principal;
+    tax : Int;
+    total : Int;
+    updatedAt : Int;
+    vendor : Text
+  };
+type Leaf__980843946<K, V> = {data : Data__788600287<K, V>};
+type LineItem__224636544 =
+  {amount : Int; description : Text; quantity : Nat; unitPrice : Int};
+type LineItem__395593317 =
+  {amount : Int; description : Text; quantity : Nat; unitPrice : Int};
+type LineItem__936506877 =
+  {amount : Int; description : Text; quantity : Nat; unitPrice : Int};
+type LineItem__987908394 =
+  {amount : Int; description : Text; quantity : Nat; unitPrice : Int};
+type Map__708614415<K, V> = Map__971250969<K, V>;
+type Map__89396485<K, V> =
+  {var root : Node__431649168<K, V>; var size : Nat__402453670};
+type Map__971250969<K, V> = Map__89396485<K, V>;
+type MessageRole__49436217 = {#assistant; #user};
+type Message__528636030 =
+  {
+    content : Text;
+    conversationId : Id__389469852;
+    createdAt : Timestamp__301639476;
+    id : Id__389469852;
+    role : MessageRole__49436217
+  };
+type Nat__402453670 = Nat__920180692;
+type Nat__920180692 = Nat;
+type NewActor__455542061 =
+  {
+    accessControlState : AccessControlState__204832294;
+    conversations :
+      Map__708614415<Nat,
+                      {
+                        createdAt : Int;
+                        id : Nat;
+                        owner : Principal;
+                        title : Text;
+                        updatedAt : Int
+                      }>;
+    counters : {var nextConversationId : Nat; var nextMessageId : Nat};
+    emailCodes : Map__708614415<Principal, EmailCode__821676389>;
+    invoiceCounters : {var nextInvoiceId : Nat};
+    invoices : Map__708614415<Nat, Invoice__33941196>;
+    messages :
+      Map__708614415<Nat,
+                      {
+                        content : Text;
+                        conversationId : Nat;
+                        createdAt : Int;
+                        id : Nat;
+                        role : {#assistant; #user}
+                      }>;
+    ownerContacts : Map__708614415<Principal, OwnerContact__955717256>;
+    verifiedEmails : Map__708614415<Principal, Text>
+  };
+type NewActor__769816496 =
+  {
+    accessControlState : AccessControlState__204832294;
+    conversations :
+      Map__708614415<Nat,
+                      {
+                        createdAt : Int;
+                        id : Nat;
+                        owner : Principal;
+                        title : Text;
+                        updatedAt : Int
+                      }>;
+    counters : {var nextConversationId : Nat; var nextMessageId : Nat};
+    invoiceCounters : {var nextInvoiceId : Nat};
+    invoices : Map__708614415<Nat, Invoice__107379741>;
+    messages :
+      Map__708614415<Nat,
+                      {
+                        content : Text;
+                        conversationId : Nat;
+                        createdAt : Int;
+                        id : Nat;
+                        role : {#assistant; #user}
+                      }>
+  };
+type NewActor__977461510 =
+  {
+    accessControlState : AccessControlState__204832294;
+    conversations :
+      Map__708614415<Nat,
+                      {
+                        createdAt : Int;
+                        id : Nat;
+                        owner : Principal;
+                        title : Text;
+                        updatedAt : Int
+                      }>;
+    counters : {var nextConversationId : Nat; var nextMessageId : Nat};
+    emailCodes : Map__708614415<Principal, EmailCode__933972876>;
+    invoiceCounters : {var nextInvoiceId : Nat};
+    invoices : Map__708614415<Nat, Invoice__193448169>;
+    messages :
+      Map__708614415<Nat,
+                      {
+                        content : Text;
+                        conversationId : Nat;
+                        createdAt : Int;
+                        id : Nat;
+                        role : {#assistant; #user}
+                      }>;
+    ownerContacts : Map__708614415<Principal, OwnerContact__253908358>
+  };
+type Node__431649168<K, V> =
+  {#internal : Internal__490304972<K, V>; #leaf : Leaf__980843946<K, V>};
+type OldActor__1041380066 =
+  {
+    accessControlState : AccessControlState__204832294;
+    conversations :
+      Map__708614415<Nat,
+                      {
+                        createdAt : Int;
+                        id : Nat;
+                        owner : Principal;
+                        title : Text;
+                        updatedAt : Int
+                      }>;
+    counters : {var nextConversationId : Nat; var nextMessageId : Nat};
+    invoiceCounters : {var nextInvoiceId : Nat};
+    invoices : Map__708614415<Nat, Invoice__193448169>;
+    messages :
+      Map__708614415<Nat,
+                      {
+                        content : Text;
+                        conversationId : Nat;
+                        createdAt : Int;
+                        id : Nat;
+                        role : {#assistant; #user}
+                      }>
+  };
+type OldActor__512397517 = {};
+type OldActor__532379805 =
+  {
+    accessControlState : AccessControlState__204832294;
+    conversations :
+      Map__708614415<Nat,
+                      {
+                        createdAt : Int;
+                        id : Nat;
+                        owner : Principal;
+                        title : Text;
+                        updatedAt : Int
+                      }>;
+    counters : {var nextConversationId : Nat; var nextMessageId : Nat};
+    emailCodes : Map__708614415<Principal, EmailCode__821676389>;
+    invoiceCounters : {var nextInvoiceId : Nat};
+    invoices : Map__708614415<Nat, Invoice__33941196>;
+    messages :
+      Map__708614415<Nat,
+                      {
+                        content : Text;
+                        conversationId : Nat;
+                        createdAt : Int;
+                        id : Nat;
+                        role : {#assistant; #user}
+                      }>;
+    ownerContacts : Map__708614415<Principal, OldOwnerContact__101978489>
+  };
+type OldOwnerContact__101978489 =
+  {email : Text; emailVerified : Bool; phone : Text; updatedAt : Int};
+type OwnerContact__253908358 =
+  {email : Text; emailVerified : Bool; phone : Text; updatedAt : Int};
+type OwnerContact__446625594 =
+  {
+    email : Text;
+    emailVerified : Bool;
+    phone : Text;
+    phoneProvided : Bool;
+    updatedAt : Timestamp__301639476
+  };
+type OwnerContact__955717256 =
+  {
+    email : Text;
+    emailVerified : Bool;
+    phone : Text;
+    phoneProvided : Bool;
+    updatedAt : Int
+  };
+type Timestamp__301639476 = Int;
+type UserRole__256279894 = {#admin; #guest; #user};
+{
+  "00000000_000000" : OldActor__512397517 -> NewActor__769816496;
+  "20261219_180000" : (old : OldActor__1041380066) -> NewActor__977461510;
+  "20261219_200000" : (old : OldActor__532379805) -> NewActor__455542061
+}
+actor  {
+  stable accessControlState :
+    {
+      var adminAssigned : Bool;
+      userRoles : Map__708614415<Principal, UserRole__256279894>
+    };
+  stable conversations :
+    {
+      var root : Node__431649168<Id__389469852, Conversation__782765712>;
+      var size : Nat__402453670
+    };
+  stable counters : {var nextConversationId : Nat; var nextMessageId : Nat};
+  stable emailCodes :
+    {
+      var root : Node__431649168<Principal, EmailCode__53436100>;
+      var size : Nat__402453670
+    };
+  stable invoiceCounters : {var nextInvoiceId : Nat};
+  stable invoices :
+    {
+      var root : Node__431649168<Id__389469852, Invoice__264085865>;
+      var size : Nat__402453670
+    };
+  stable messages :
+    {
+      var root : Node__431649168<Id__389469852, Message__528636030>;
+      var size : Nat__402453670
+    };
+  stable ownerContacts :
+    {
+      var root : Node__431649168<Principal, OwnerContact__446625594>;
+      var size : Nat__402453670
+    };
+  stable verifiedEmails :
+    {var root : Node__431649168<Principal, Text>; var size : Nat__402453670}
+};

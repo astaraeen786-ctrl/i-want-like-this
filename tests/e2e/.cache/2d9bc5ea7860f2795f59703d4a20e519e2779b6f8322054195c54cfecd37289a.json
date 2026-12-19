@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-19T20:14:40.665Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap button \"Send code\"",
+        "target": {
+          "role": "button",
+          "name": "Send code"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "owner-save-and-verify.e2e.ts::owner-save-and-verify",
+      "targetId": "web",
+      "instructionDigest": "0649246aabbf7a50c83f50ec80be33ae98142d90ad82bc63fcc0ac63a00d0fc1",
+      "paramsDigest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "caffeine-inference.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Pressed \"Send code\" on My details; the page now shows \"Code sent to qwe5s…-4qe@no-email.local.\" and \"Your verification code is 129865\", with a Verification code field and a disabled \"Verify email\" button. Did not enter the code or verify.",
+    "startPath": "/contact",
+    "endPath": "/contact",
+    "endAnchors": [
+      {
+        "text": "Your verification code is 129865"
+      }
+    ],
+    "endWaitMs": 10137,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "403fcccf39e2650a7e389bda5a9246bfe8c725769a98b3a749be67a096c16423",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "aec5acc8a8d7ba14d388c35095196d67ae7ad7199ff1168a3230addcf190cf8d",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

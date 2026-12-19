@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "assistant-ask-and-reopen",
+    "kind": "interactive",
+    "goal": "Ask the assistant a question, reload, and find the conversation again",
+    "requirementIndexes": [],
+    "acceptanceCriteriaIndexes": [],
+    "steps": [
+      "Sign in",
+      "Open Assistant",
+      "Ask a business question: How much should I charge for delivery",
+      "Reload the page",
+      "Open Assistant"
+    ],
+    "checks": [
+      {
+        "afterStep": 0,
+        "expectText": "Upload invoice PDF"
+      },
+      {
+        "afterStep": 1,
+        "expectText": "Ask a business question"
+      },
+      {
+        "afterStep": 2,
+        "expectText": "How much should I charge for delivery"
+      },
+      {
+        "afterStep": 2,
+        "expectText": "Mock AI reply to: How much should I charge for delivery"
+      },
+      {
+        "afterStep": 3,
+        "expectText": "Pearly"
+      },
+      {
+        "afterStep": 4,
+        "expectText": "How much should I charge for delivery"
+      }
+    ],
+    "mocks": {
+      "inference": [
+        {
+          "match": "price",
+          "reply": "Charge 500 rupees for delivery."
+        }
+      ]
+    }
+  }
+}

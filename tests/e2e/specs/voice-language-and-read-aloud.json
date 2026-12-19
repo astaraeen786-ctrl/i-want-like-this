@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "voice-language-and-read-aloud",
+    "kind": "interactive",
+    "goal": "Choose a voice language and read the assistant reply aloud",
+    "requirementIndexes": [],
+    "acceptanceCriteriaIndexes": [],
+    "steps": [
+      "Sign in",
+      "Open Assistant",
+      "Ask a business question: How much should I charge for delivery",
+      "Set the voice language to Nepali",
+      "Press Read aloud"
+    ],
+    "checks": [
+      {
+        "afterStep": 0,
+        "expectText": "Upload invoice PDF"
+      },
+      {
+        "afterStep": 1,
+        "expectText": "Voice language"
+      },
+      {
+        "afterStep": 2,
+        "expectText": "Mock AI reply to: How much should I charge for delivery"
+      },
+      {
+        "afterStep": 3,
+        "expectText": "Nepali"
+      },
+      {
+        "afterStep": 4,
+        "expectText": "Stop reading"
+      }
+    ],
+    "mocks": {
+      "inference": [
+        {
+          "match": "price",
+          "reply": "Charge 500 rupees for delivery."
+        }
+      ]
+    }
+  }
+}

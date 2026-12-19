@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "invoice-math-check",
+    "kind": "interactive",
+    "goal": "The invoice review page flags a wrong total and passes a correct one",
+    "requirementIndexes": [],
+    "acceptanceCriteriaIndexes": [],
+    "steps": [
+      "Sign in",
+      "Upload fixtures/invoice.pdf to the invoice file input",
+      "Open the invoice for invoice.pdf",
+      "Set the total to 110.00"
+    ],
+    "checks": [
+      {
+        "afterStep": 0,
+        "expectText": "Upload invoice PDF"
+      },
+      {
+        "afterStep": 1,
+        "expectText": "invoice.pdf"
+      },
+      {
+        "afterStep": 2,
+        "expectText": "Review invoice"
+      },
+      {
+        "afterStep": 2,
+        "expectText": "Totals check passed."
+      },
+      {
+        "afterStep": 3,
+        "expectText": "Numbers do not add up — check the fields below."
+      }
+    ],
+    "fixtures": [
+      {
+        "kind": "pdf",
+        "name": "invoice.pdf",
+        "pages": 1,
+        "text": "Acme Supplies\nInvoice date 2026-03-04\nSubtotal 100.00\nTax 10.00\nTotal 120.00"
+      }
+    ]
+  }
+}

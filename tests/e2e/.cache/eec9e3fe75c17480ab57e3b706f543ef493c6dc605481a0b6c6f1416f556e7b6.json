@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-19T18:59:52.849Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "navigate",
+        "summary": "navigate to \"/assistant\"",
+        "url": "/assistant"
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "signed-out-gate.e2e.ts::signed-out-gate",
+      "targetId": "web",
+      "instructionDigest": "88ebf1d54dddb4ea829ca403b9a62030804c060dfa573329cbd9db6a35a53acf",
+      "paramsDigest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "caffeine-inference.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Navigated to /assistant; the app shows the signed-out gate (Sign in region with Pearly heading and Sign in button) instead of the Assistant page.",
+    "startPath": "/",
+    "endPath": "/assistant",
+    "endWaitMs": 12885,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "403fcccf39e2650a7e389bda5a9246bfe8c725769a98b3a749be67a096c16423",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "aec5acc8a8d7ba14d388c35095196d67ae7ad7199ff1168a3230addcf190cf8d",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

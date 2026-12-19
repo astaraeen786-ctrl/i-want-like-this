@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "name": "invoice.pdf",
+      "kind": "pdf",
+      "bytes": 3507,
+      "sha256": "b62b7c9e05f97c51e10870cd2b38b9535526eb1308420bdd7c2b631fa5a91fb4",
+      "spec": {
+        "kind": "pdf",
+        "name": "invoice.pdf",
+        "pages": 1,
+        "text": "Acme Supplies\nInvoice date 2026-03-04\nSubtotal 100.00\nTax 10.00\nTotal 120.00"
+      }
+    }
+  ]
+}

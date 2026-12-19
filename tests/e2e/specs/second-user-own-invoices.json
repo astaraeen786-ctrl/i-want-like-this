@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "second-user-own-invoices",
+    "kind": "interactive",
+    "goal": "A second user sees none of the first user's invoices and has no approved invoices to export",
+    "requirementIndexes": [],
+    "acceptanceCriteriaIndexes": [],
+    "persona": "second-user",
+    "steps": [
+      "Sign in"
+    ],
+    "checks": [
+      {
+        "afterStep": 0,
+        "expectText": "No invoices yet"
+      },
+      {
+        "afterStep": 0,
+        "expectNoText": "Acme Supplies"
+      }
+    ]
+  }
+}

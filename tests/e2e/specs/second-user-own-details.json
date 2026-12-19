@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "spec": {
+    "id": "second-user-own-details",
+    "kind": "interactive",
+    "goal": "A second user sees none of the first user's contact details",
+    "requirementIndexes": [],
+    "acceptanceCriteriaIndexes": [],
+    "persona": "second-user",
+    "steps": [
+      "Sign in",
+      "Open the My details page"
+    ],
+    "checks": [
+      {
+        "afterStep": 0,
+        "expectText": "Upload invoice PDF"
+      },
+      {
+        "afterStep": 1,
+        "expectText": "My details"
+      },
+      {
+        "afterStep": 1,
+        "expectNoText": "owner@example.com"
+      }
+    ]
+  }
+}

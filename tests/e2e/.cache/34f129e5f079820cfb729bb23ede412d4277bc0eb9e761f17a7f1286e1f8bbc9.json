@@ -1,0 +1,105 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-19T19:23:18.417Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap link \"Assistant\"",
+        "target": {
+          "role": "link",
+          "name": "Assistant"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "voice-language-and-read-aloud.e2e.ts::voice-language-and-read-aloud",
+      "targetId": "web",
+      "instructionDigest": "6406c11ca5dcb32918d13010a6e79925db6c2cdff906276505e451a905c132e7",
+      "paramsDigest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "caffeine-inference.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Tapped the Assistant nav link; the Assistant page (/assistant) is open with a chat list, \"Ask a business question\" textbox, Voice language combobox (English), Speak and Read aloud controls.",
+    "startPath": "/",
+    "endPath": "/assistant",
+    "endAnchors": [
+      {
+        "role": "heading",
+        "name": "Assistant"
+      },
+      {
+        "text": "Ask anything about your business."
+      },
+      {
+        "role": "heading",
+        "name": "Chats"
+      },
+      {
+        "role": "button",
+        "name": "New chat"
+      },
+      {
+        "text": "New conversation"
+      },
+      {
+        "text": "Just now"
+      },
+      {
+        "role": "button",
+        "name": "Delete New conversation"
+      },
+      {
+        "text": "Ask your first question to get started."
+      }
+    ],
+    "goneAnchors": [
+      {
+        "role": "heading",
+        "name": "Invoices"
+      },
+      {
+        "text": "Upload a PDF and we’ll read the vendor, date, line items, tax and total — then check the arithmetic for you."
+      },
+      {
+        "text": "Upload invoice PDF"
+      },
+      {
+        "text": "Drag a PDF here, or choose a file. Only PDF invoices are accepted."
+      },
+      {
+        "role": "button",
+        "name": "Choose PDF"
+      },
+      {
+        "role": "heading",
+        "name": "Your invoices"
+      },
+      {
+        "text": "0 invoices"
+      },
+      {
+        "text": "Approve an invoice to export"
+      }
+    ],
+    "endWaitMs": 10979,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "403fcccf39e2650a7e389bda5a9246bfe8c725769a98b3a749be67a096c16423",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "aec5acc8a8d7ba14d388c35095196d67ae7ad7199ff1168a3230addcf190cf8d",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

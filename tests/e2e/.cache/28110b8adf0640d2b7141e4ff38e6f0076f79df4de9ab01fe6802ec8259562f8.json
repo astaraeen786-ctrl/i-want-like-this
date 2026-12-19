@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-19T19:27:09.209Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "type",
+        "summary": "type \"110.00\" into textbox \"Total\"",
+        "target": {
+          "role": "textbox",
+          "name": "Total",
+          "placeholder": "0.00"
+        },
+        "value": "110.00"
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "invoice-math-check.e2e.ts::invoice-math-check",
+      "targetId": "web",
+      "instructionDigest": "e3de60cc4483a9e8cd3c92ba5d23c694f057f40f4742fa5d49f204e70e970384",
+      "paramsDigest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "caffeine-inference.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Set the Total field on the Review invoice page to 110.00. The field now reads 110.00 and the Summary total shows $110.00 (totals check now reports \"Numbers do not add up\" since there are no line items).",
+    "startPath": "/invoices/0",
+    "endPath": "/invoices/0",
+    "endAnchors": [
+      {
+        "role": "textbox",
+        "name": "Total",
+        "placeholder": "0.00",
+        "value": "110.00"
+      },
+      {
+        "text": "$110.00"
+      },
+      {
+        "text": "Numbers do not add up — check the fields below."
+      }
+    ],
+    "goneAnchors": [
+      {
+        "role": "textbox",
+        "name": "Total",
+        "placeholder": "0.00",
+        "value": "0.00"
+      }
+    ],
+    "endWaitMs": 10928,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "403fcccf39e2650a7e389bda5a9246bfe8c725769a98b3a749be67a096c16423",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "aec5acc8a8d7ba14d388c35095196d67ae7ad7199ff1168a3230addcf190cf8d",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}
