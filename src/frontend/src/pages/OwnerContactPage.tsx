@@ -1,7 +1,6 @@
 import { PageContainer } from "@/components/PageContainer";
 import { ContactForm } from "@/components/owner/ContactForm";
 import { ContactEmpty, ContactStatus } from "@/components/owner/ContactStatus";
-import { VerifyEmailPanel } from "@/components/owner/VerifyEmailPanel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useOwnerContact } from "@/hooks/useOwnerContact";
 
@@ -17,7 +16,7 @@ export default function OwnerContactPage() {
               My details
             </h1>
             <p className="text-sm text-muted-foreground">
-              Link your own phone and email so we can reach you.
+              Keep your contact details in this browser’s encrypted vault.
             </p>
           </header>
 
@@ -36,15 +35,11 @@ export default function OwnerContactPage() {
               <>
                 <ContactForm
                   initialPhone={contact?.phone ?? ""}
-                  signInEmail={contact?.email ?? ""}
-                  hasSignInEmail={contact?.hasSignInEmail ?? false}
+                  initialEmail={contact?.email ?? ""}
                 />
 
                 {contact ? (
-                  <>
-                    <ContactStatus contact={contact} />
-                    <VerifyEmailPanel contact={contact} />
-                  </>
+                  <ContactStatus contact={contact} />
                 ) : (
                   <ContactEmpty />
                 )}

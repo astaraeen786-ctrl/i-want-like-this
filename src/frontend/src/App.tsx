@@ -1,15 +1,18 @@
-import { AuthenticatedApp } from "@/components/InternetIdentity";
 import { Layout } from "@/components/Layout";
+import { LocalVaultProvider } from "@/components/LocalVaultProvider";
 import AssistantPage from "@/pages/AssistantPage";
 import InvoiceReviewPage from "@/pages/InvoiceReviewPage";
 import InvoicesPage from "@/pages/InvoicesPage";
 import OwnerContactPage from "@/pages/OwnerContactPage";
+import SettingsPage from "@/pages/SettingsPage";
+import SharedInvoicePage from "@/pages/SharedInvoicePage";
 import {
   Outlet,
   RouterProvider,
   createRootRoute,
   createRoute,
   createRouter,
+  useRouterState,
 } from "@tanstack/react-router";
 
 /**
@@ -17,10 +20,17 @@ import {
  * visitor never sees the nav, principal chip or any invoice content.
  */
 function RootLayout() {
+  const isPublicInvoice = useRouterState({
+    select: (state) => state.location.pathname === "/view",
+  });
+  if (isPublicInvoice) return <Outlet />;
+
   return (
-    <Layout>
-      <Outlet />
-    </Layout>
+    <LocalVaultProvider>
+      <Layout>
+        <Outlet />
+      </Layout>
+    </LocalVaultProvider>
   );
 }
 
@@ -50,11 +60,25 @@ const contactRoute = createRoute({
   component: OwnerContactPage,
 });
 
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  component: SettingsPage,
+});
+
+const publicInvoiceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/view",
+  component: SharedInvoicePage,
+});
+
 const routeTree = rootRoute.addChildren([
   invoicesRoute,
   reviewRoute,
   assistantRoute,
   contactRoute,
+  settingsRoute,
+  publicInvoiceRoute,
 ]);
 
 const router = createRouter({ routeTree, defaultPreload: "intent" });
@@ -66,12 +90,5 @@ declare module "@tanstack/react-router" {
 }
 
 export default function App() {
-  return (
-    <AuthenticatedApp
-      title="Pearly"
-      description="Reads your invoices and checks the numbers."
-    >
-      <RouterProvider router={router} />
-    </AuthenticatedApp>
-  );
+  return <RouterProvider router={router} />;
 }

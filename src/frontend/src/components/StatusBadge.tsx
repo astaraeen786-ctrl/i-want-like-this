@@ -1,6 +1,6 @@
-import type { InvoiceStatus } from "@/backend";
 import { STATUS_LABEL } from "@/lib/status";
 import { cn } from "@/lib/utils";
+import type { InvoiceStatus } from "@/types";
 
 const STATUS_CLASSES: Record<InvoiceStatus, string> = {
   needsReview: "bg-warning/15 text-warning-foreground border-warning/30",

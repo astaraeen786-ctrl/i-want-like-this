@@ -7,8 +7,8 @@
  *  3. Pull text out of the content-stream operators `Tj`, `TJ` and `'`.
  *
  * This handles the common case of text-based invoices (compressed or not).
- * Scanned/image-only PDFs yield no text — that is expected: the caller still
- * uploads with empty text and the backend flags the invoice for review.
+ * Scanned/image-only PDFs yield no text — the invoice can still be saved for
+ * manual review.
  */
 
 const decoder = new TextDecoder("latin1");
@@ -96,7 +96,8 @@ function findStreams(bytes: Uint8Array): Uint8Array[] {
 
 /**
  * Extract plain text from a PDF file. Returns an empty string when the PDF has
- * no extractable text (e.g. a scan) so the upload can still proceed.
+ * no extractable text (e.g. a scan) so the invoice can still be saved for
+ * manual review.
  */
 export async function extractPdfText(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());

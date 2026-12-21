@@ -101,8 +101,9 @@ export function VoiceControls({
       return;
     }
     if (!hasReply) return;
-    speak(latestReply, language);
-    setIsSpeaking(true);
+    if (speak(latestReply, language, () => setIsSpeaking(false))) {
+      setIsSpeaking(true);
+    }
   }, [hasReply, isSpeaking, language, latestReply]);
 
   // Stop any speech when the component unmounts or the language changes.
@@ -112,20 +113,6 @@ export function VoiceControls({
       recognizerRef.current?.stop();
     };
   }, []);
-
-  useEffect(() => {
-    if (!isSpeaking) return;
-    const synth =
-      typeof window !== "undefined" ? window.speechSynthesis : undefined;
-    if (!synth) return;
-    const handleEnd = () => setIsSpeaking(false);
-    synth.addEventListener("end", handleEnd);
-    synth.addEventListener("error", handleEnd);
-    return () => {
-      synth.removeEventListener("end", handleEnd);
-      synth.removeEventListener("error", handleEnd);
-    };
-  }, [isSpeaking]);
 
   const speakLabel = isListening ? "Listening…" : "Speak";
   const readLabel = isSpeaking ? "Stop reading" : "Read aloud";
@@ -213,7 +200,7 @@ export function VoiceControls({
         </button>
       </div>
 
-      {!recognitionSupported && (
+      {(!recognitionSupported || !synthesisSupported) && (
         <p
           data-ocid="assistant.voice.unsupported_note"
           className="text-xs text-muted-foreground"

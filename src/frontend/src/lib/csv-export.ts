@@ -1,6 +1,16 @@
-import type { ExportInvoice } from "@/backend";
+import type { ExportInvoice } from "@/types";
 
-const HEADER = ["Vendor", "Date", "Tax", "Total", "Status"] as const;
+const HEADER = [
+  "Invoice number",
+  "Vendor",
+  "Date",
+  "Currency",
+  "Tax",
+  "Discount",
+  "Total",
+  "Payment status",
+  "Approval status",
+] as const;
 
 /** Format integer cents as a plain decimal string (1234 -> "12.34"). */
 function centsToDecimal(cents: bigint): string {
@@ -24,18 +34,22 @@ function toRow(fields: readonly string[]): string {
 }
 
 /**
- * Build RFC 4180 CSV text from the caller's approved invoices. One header row
- * plus one row per invoice; money is plain decimal, status is "Approved".
+ * Build RFC 4180 CSV text from approved invoices, including their currency and
+ * payment status. Money values are plain decimals paired with a currency code.
  */
 export function buildApprovedInvoicesCsv(rows: ExportInvoice[]): string {
   const lines = [toRow(HEADER)];
   for (const invoice of rows) {
     lines.push(
       toRow([
+        invoice.invoiceNumber,
         invoice.vendor,
         invoice.invoiceDate,
+        invoice.currency,
         centsToDecimal(invoice.tax),
+        centsToDecimal(invoice.discount),
         centsToDecimal(invoice.total),
+        invoice.paymentStatus === "paid" ? "Paid" : "Unpaid",
         "Approved",
       ]),
     );

@@ -1,7 +1,7 @@
-import type { Invoice } from "@/backend";
 import { Button } from "@/components/ui/button";
 import { useUploadInvoicePdf } from "@/hooks/useUploadInvoicePdf";
 import { cn } from "@/lib/utils";
+import type { Invoice } from "@/types";
 import { Link } from "@tanstack/react-router";
 import {
   AlertCircle,
@@ -13,9 +13,9 @@ import {
 import { useRef, useState } from "react";
 
 const PHASE_LABEL: Record<string, string> = {
-  reading: "Reading invoice…",
-  uploading: "Uploading PDF…",
-  saving: "Extracting fields…",
+  reading: "Reading PDF on this device…",
+  uploading: "Checking with local AI…",
+  saving: "Encrypting and saving locally…",
 };
 
 function isPdf(file: File): boolean {
@@ -27,12 +27,15 @@ function isPdf(file: File): boolean {
 /** Dashed drop zone that uploads a PDF, extracts it and links to its review. */
 export function UploadZone() {
   const inputRef = useRef<HTMLInputElement>(null);
+  const startingRef = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [created, setCreated] = useState<Invoice | null>(null);
-  const { uploadPdf, state, isPending, error, reset } = useUploadInvoicePdf();
+  const { uploadPdf, state, isPending, error, warning, reset } =
+    useUploadInvoicePdf();
 
   const start = async (file: File) => {
+    if (startingRef.current || isPending) return;
     setLocalError(null);
     setCreated(null);
     reset();
@@ -40,11 +43,14 @@ export function UploadZone() {
       setLocalError("Only PDF invoices are accepted.");
       return;
     }
+    startingRef.current = true;
     try {
       const invoice = await uploadPdf(file);
       setCreated(invoice);
     } catch {
       // The hook exposes the error; nothing else to do here.
+    } finally {
+      startingRef.current = false;
     }
   };
 
@@ -124,6 +130,14 @@ export function UploadZone() {
           <p className="max-w-full truncate text-sm text-muted-foreground">
             {created.vendor || created.fileName}
           </p>
+          {warning && (
+            <output
+              data-ocid="upload.warning_state"
+              className="max-w-md rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm text-warning-foreground"
+            >
+              {warning}
+            </output>
+          )}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Button asChild size="sm">
               <Link

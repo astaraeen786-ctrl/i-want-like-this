@@ -1,5 +1,5 @@
-import type { ConversationSummary, Id } from "@/backend";
 import { cn } from "@/lib/utils";
+import type { ConversationSummary, Id } from "@/types";
 import { Plus, Trash2 } from "lucide-react";
 import { formatRelativeTime } from "./relative-time";
 

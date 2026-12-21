@@ -1,5 +1,5 @@
-import { type Id, type Invoice, InvoiceStatus, type LineItem } from "@/backend";
 import { PageContainer, SurfaceCard } from "@/components/PageContainer";
+import { PaymentStatusBadge } from "@/components/PaymentStatusBadge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,25 +12,35 @@ import {
 import { formatInvoiceDate, isValidIsoDate } from "@/lib/dates";
 import { centsToInput, formatCents, parseCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { createInvoiceShareLink } from "@/services/sharing";
+import {
+  CURRENCY_CODES,
+  type Currency,
+  type Id,
+  type Invoice,
+  InvoiceStatus,
+  type LineItem,
+} from "@/types";
 import { useParams } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Check, Plus, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Check, Copy, Plus, Share2, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-/** Editable draft of one line item; amounts stay as typed strings. */
+/** Editable inputs for one line item; its amount is derived from quantity and price. */
 interface ItemDraft {
   key: string;
   description: string;
   quantity: string;
   unitPrice: string;
-  amount: string;
 }
 
 interface Draft {
   vendor: string;
+  currency: Currency;
   invoiceDate: string;
   tax: string;
-  total: string;
+  discount: string;
+  reportedTotal: string;
   items: ItemDraft[];
 }
 
@@ -46,18 +56,46 @@ function toItemDraft(item: LineItem): ItemDraft {
     description: item.description,
     quantity: item.quantity.toString(),
     unitPrice: centsToInput(item.unitPrice),
-    amount: centsToInput(item.amount),
   };
 }
 
 function toDraft(invoice: Invoice): Draft {
   return {
     vendor: invoice.vendor,
+    currency: invoice.currency,
     invoiceDate: invoice.invoiceDate,
     tax: centsToInput(invoice.tax),
-    total: centsToInput(invoice.total),
+    discount: centsToInput(invoice.discount),
+    reportedTotal: invoice.hasReportedTotal
+      ? centsToInput(invoice.reportedTotal)
+      : "",
     items: invoice.items.map(toItemDraft),
   };
+}
+
+function draftMatchesInvoice(draft: Draft, invoice: Invoice): boolean {
+  return (
+    invoice.hasReportedTotal &&
+    draft.vendor.trim() === invoice.vendor &&
+    draft.currency === invoice.currency &&
+    draft.invoiceDate === invoice.invoiceDate &&
+    parseCents(draft.tax) === invoice.tax &&
+    parseCents(draft.discount) === invoice.discount &&
+    draft.items.length === invoice.items.length &&
+    draft.items.every((item, index) => {
+      const saved = invoice.items[index];
+      return (
+        saved !== undefined &&
+        item.description.trim() === saved.description &&
+        parseQuantity(item.quantity) === saved.quantity &&
+        parseCents(item.unitPrice) === saved.unitPrice
+      );
+    })
+  );
+}
+
+function isCurrency(value: string): value is Currency {
+  return CURRENCY_CODES.some((currency) => currency === value);
 }
 
 function parseQuantity(value: string): bigint | null {
@@ -66,15 +104,24 @@ function parseQuantity(value: string): bigint | null {
   return BigInt(cleaned);
 }
 
-/** Sum of line-item amounts, or null when any amount is unparseable. */
-function itemsSubtotal(items: ItemDraft[]): bigint | null {
-  let sum = 0n;
-  for (const item of items) {
-    const amount = parseCents(item.amount);
-    if (amount === null) return null;
-    sum += amount;
-  }
-  return sum;
+function quantityOrZero(value: string): bigint {
+  return parseQuantity(value) ?? 0n;
+}
+
+function priceOrZero(value: string): bigint {
+  return parseCents(value) ?? 0n;
+}
+
+function lineItemAmount(item: ItemDraft): bigint {
+  return quantityOrZero(item.quantity) * priceOrZero(item.unitPrice);
+}
+
+function itemsSubtotal(items: ItemDraft[]): bigint {
+  return items.reduce((sum, item) => sum + lineItemAmount(item), 0n);
+}
+
+function optionalAmountIsValid(value: string): boolean {
+  return value.trim() === "" || parseCents(value) !== null;
 }
 
 function FieldError({ children }: { children: string }) {
@@ -134,27 +181,6 @@ function NotFoundState({ message }: { message: string }) {
   );
 }
 
-function SignInState() {
-  return (
-    <PageContainer>
-      <div className="mb-6">
-        <BackLink />
-      </div>
-      <SurfaceCard className="flex flex-col items-center gap-3 px-6 py-16 text-center">
-        <h1
-          data-ocid="review.sign_in_state"
-          className="font-display text-xl font-semibold text-foreground"
-        >
-          Please sign in
-        </h1>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          Sign in with Internet Identity to review and approve your invoices.
-        </p>
-      </SurfaceCard>
-    </PageContainer>
-  );
-}
-
 function LoadingState() {
   return (
     <PageContainer>
@@ -186,7 +212,7 @@ export default function InvoiceReviewPage() {
   const params = useParams({ strict: false });
   const rawId = (params as { id?: string }).id;
   const id: Id | undefined =
-    rawId !== undefined && /^\d+$/.test(rawId) ? BigInt(rawId) : undefined;
+    rawId !== undefined && /^[\da-f-]{36}$/i.test(rawId) ? rawId : undefined;
 
   const invoiceQuery = useInvoice(id);
   const updateInvoice = useUpdateInvoice();
@@ -195,6 +221,12 @@ export default function InvoiceReviewPage() {
   const invoice = invoiceQuery.data;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [shareLink, setShareLink] = useState("");
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [sharePending, setSharePending] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const saveInFlightRef = useRef(false);
+  const approveInFlightRef = useRef(false);
 
   // One-time initialization of the editable draft from the loaded invoice.
   useEffect(() => {
@@ -202,41 +234,55 @@ export default function InvoiceReviewPage() {
   }, [invoice]);
 
   const subtotal = useMemo(
-    () => (draft ? itemsSubtotal(draft.items) : null),
+    () => (draft ? itemsSubtotal(draft.items) : 0n),
     [draft],
   );
-  const taxCents = draft ? parseCents(draft.tax) : null;
-  const totalCents = draft ? parseCents(draft.total) : null;
+  const taxCents = draft ? (parseCents(draft.tax) ?? 0n) : 0n;
+  const discountCents = draft ? (parseCents(draft.discount) ?? 0n) : 0n;
+  const calculatedTotal = subtotal - discountCents + taxCents;
+  const totalCents = calculatedTotal > 0n ? calculatedTotal : 0n;
 
   const dateValid = draft ? isValidIsoDate(draft.invoiceDate) : false;
-  const taxValid = taxCents !== null;
-  const totalValid = totalCents !== null;
-  const itemsValid = draft?.items.every(
-    (item) =>
-      parseCents(item.amount) !== null &&
-      parseCents(item.unitPrice) !== null &&
-      parseQuantity(item.quantity) !== null,
-  );
+  const vendorValid = draft !== null && draft.vendor.trim().length > 0;
+  const taxValid = draft ? optionalAmountIsValid(draft.tax) : false;
+  const discountValid = draft ? optionalAmountIsValid(draft.discount) : false;
+  const reportedTotalCents = draft ? parseCents(draft.reportedTotal) : null;
+  const reportedTotalValid =
+    invoice?.hasReportedTotal === true ||
+    (reportedTotalCents !== null && reportedTotalCents >= 0n);
+  const itemsValid =
+    draft !== null &&
+    draft.items.length > 0 &&
+    draft.items.every((item) => {
+      const unitPrice = parseCents(item.unitPrice);
+      return (
+        unitPrice !== null &&
+        unitPrice >= 0n &&
+        parseQuantity(item.quantity) !== null
+      );
+    });
 
-  const checkPassed =
-    subtotal !== null &&
-    taxCents !== null &&
-    totalCents !== null &&
-    subtotal + taxCents === totalCents;
+  const expectedTotal =
+    invoice?.hasReportedTotal === true
+      ? invoice.reportedTotal
+      : reportedTotalCents;
+  const checkPassed = expectedTotal !== null && totalCents === expectedTotal;
 
   const canSave =
     draft !== null &&
+    vendorValid &&
     dateValid &&
     taxValid &&
-    totalValid &&
+    discountValid &&
+    reportedTotalValid &&
     itemsValid &&
+    invoice?.paymentStatus !== "paid" &&
     !updateInvoice.isPending;
 
   if (invoiceQuery.isLoading) return <LoadingState />;
 
   if (invoiceQuery.isError) {
     const message = invoiceQuery.error.message;
-    if (message.includes("sign in")) return <SignInState />;
     return <NotFoundState message={message} />;
   }
 
@@ -244,15 +290,19 @@ export default function InvoiceReviewPage() {
 
   const currentInvoice = invoice;
   const approved = currentInvoice.approved;
+  const paid = currentInvoice.paymentStatus === "paid";
   const status: InvoiceStatus = approved
     ? InvoiceStatus.approved
     : currentInvoice.needsReview
       ? InvoiceStatus.needsReview
       : InvoiceStatus.ready;
+  const draftIsSaved = draftMatchesInvoice(draft, currentInvoice);
 
   function patchDraft(patch: Partial<Draft>) {
     setDraft((current) => (current ? { ...current, ...patch } : current));
     setSavedNotice(false);
+    setShareLink("");
+    setShareCopied(false);
   }
 
   function patchItem(key: string, patch: Partial<ItemDraft>) {
@@ -267,6 +317,8 @@ export default function InvoiceReviewPage() {
         : current,
     );
     setSavedNotice(false);
+    setShareLink("");
+    setShareCopied(false);
   }
 
   function addItem() {
@@ -281,13 +333,14 @@ export default function InvoiceReviewPage() {
                 description: "",
                 quantity: "1",
                 unitPrice: "0.00",
-                amount: "0.00",
               },
             ],
           }
         : current,
     );
     setSavedNotice(false);
+    setShareLink("");
+    setShareCopied(false);
   }
 
   function removeItem(key: string) {
@@ -297,31 +350,81 @@ export default function InvoiceReviewPage() {
         : current,
     );
     setSavedNotice(false);
+    setShareLink("");
+    setShareCopied(false);
   }
 
   function handleSave() {
-    if (!draft || !canSave) return;
+    if (!draft || !canSave || saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
     const items: LineItem[] = draft.items.map((item) => ({
       description: item.description.trim(),
       quantity: parseQuantity(item.quantity) ?? 0n,
       unitPrice: parseCents(item.unitPrice) ?? 0n,
-      amount: parseCents(item.amount) ?? 0n,
+      amount: lineItemAmount(item),
     }));
     updateInvoice.mutate(
       {
         id: currentInvoice.id,
+        currency: draft.currency,
         vendor: draft.vendor.trim(),
         invoiceDate: draft.invoiceDate,
         items,
         tax: taxCents ?? 0n,
+        discount: discountCents,
         total: totalCents ?? 0n,
+        reportedTotal: currentInvoice.hasReportedTotal
+          ? undefined
+          : (reportedTotalCents ?? undefined),
       },
-      { onSuccess: () => setSavedNotice(true) },
+      {
+        onSuccess: () => setSavedNotice(true),
+        onSettled: () => {
+          saveInFlightRef.current = false;
+        },
+      },
     );
   }
 
   function handleApprove() {
-    approveInvoice.mutate(currentInvoice.id);
+    if (approveInFlightRef.current) return;
+    approveInFlightRef.current = true;
+    approveInvoice.mutate(currentInvoice.id, {
+      onSettled: () => {
+        approveInFlightRef.current = false;
+      },
+    });
+  }
+
+  async function handleCreateShareLink() {
+    if (!draftIsSaved) {
+      setShareError("Save corrections before creating a share link.");
+      return;
+    }
+    setSharePending(true);
+    setShareError(null);
+    setShareCopied(false);
+    try {
+      setShareLink(await createInvoiceShareLink(currentInvoice));
+    } catch (error) {
+      setShareError(
+        error instanceof Error
+          ? error.message
+          : "Could not create a share link.",
+      );
+    } finally {
+      setSharePending(false);
+    }
+  }
+
+  async function handleCopyShareLink() {
+    try {
+      await navigator.clipboard.writeText(shareLink);
+      setShareCopied(true);
+      setShareError(null);
+    } catch {
+      setShareError("Copy is unavailable. Select and copy the link manually.");
+    }
   }
 
   const approveError = approveInvoice.isError
@@ -344,6 +447,7 @@ export default function InvoiceReviewPage() {
             data-ocid="review.vendor_subtitle"
             className="mt-1.5 truncate text-sm text-muted-foreground"
           >
+            <span className="amount mr-2">{currentInvoice.invoiceNumber}</span>
             {currentInvoice.vendor || "Untitled vendor"}
             {currentInvoice.invoiceDate && (
               <span className="text-muted-foreground/70">
@@ -353,7 +457,10 @@ export default function InvoiceReviewPage() {
             )}
           </p>
         </div>
-        <StatusBadge status={status} />
+        <div className="flex flex-wrap gap-2">
+          <StatusBadge status={status} />
+          <PaymentStatusBadge status={currentInvoice.paymentStatus} />
+        </div>
       </header>
 
       <div
@@ -397,7 +504,10 @@ export default function InvoiceReviewPage() {
                 onChange={(e) => patchDraft({ vendor: e.target.value })}
                 className="mt-1.5 rounded-xl transition-smooth"
                 placeholder="Vendor name"
+                aria-invalid={!vendorValid}
+                disabled={paid}
               />
+              {!vendorValid && <FieldError>Enter a vendor name.</FieldError>}
             </div>
 
             <div>
@@ -415,10 +525,39 @@ export default function InvoiceReviewPage() {
                 className="amount mt-1.5 rounded-xl transition-smooth"
                 placeholder="YYYY-MM-DD"
                 aria-invalid={!dateValid}
+                disabled={paid}
               />
               {!dateValid && (
                 <FieldError>Enter a valid date (YYYY-MM-DD).</FieldError>
               )}
+            </div>
+
+            <div>
+              <Label
+                htmlFor="currency"
+                className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+              >
+                Currency
+              </Label>
+              <select
+                id="currency"
+                data-ocid="review.currency_select"
+                value={draft.currency}
+                onChange={(event) => {
+                  if (isCurrency(event.target.value)) {
+                    patchDraft({ currency: event.target.value });
+                  }
+                }}
+                disabled={paid}
+                className="mt-1.5 h-10 w-full rounded-xl border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <option value="NPR">NPR — Rs.</option>
+                <option value="INR">INR — ₹</option>
+                <option value="USD">USD — $</option>
+              </select>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Changing currency does not convert the amounts.
+              </p>
             </div>
 
             <div>
@@ -437,31 +576,60 @@ export default function InvoiceReviewPage() {
                 inputMode="decimal"
                 placeholder="0.00"
                 aria-invalid={!taxValid}
+                disabled={paid}
               />
               {!taxValid && <FieldError>Enter a valid tax amount.</FieldError>}
             </div>
 
             <div>
               <Label
-                htmlFor="total"
+                htmlFor="discount"
                 className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
               >
-                Total
+                Discount
               </Label>
               <Input
-                id="total"
-                data-ocid="review.total_input"
-                value={draft.total}
-                onChange={(e) => patchDraft({ total: e.target.value })}
+                id="discount"
+                data-ocid="review.discount_input"
+                value={draft.discount}
+                onChange={(e) => patchDraft({ discount: e.target.value })}
                 className="amount mt-1.5 rounded-xl transition-smooth"
                 inputMode="decimal"
                 placeholder="0.00"
-                aria-invalid={!totalValid}
+                aria-invalid={!discountValid}
+                disabled={paid}
               />
-              {!totalValid && (
-                <FieldError>Enter a valid total amount.</FieldError>
+              {!discountValid && (
+                <FieldError>Enter a valid discount amount.</FieldError>
               )}
             </div>
+            {!currentInvoice.hasReportedTotal && (
+              <div>
+                <Label
+                  htmlFor="reportedTotal"
+                  className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+                >
+                  Total on invoice
+                </Label>
+                <Input
+                  id="reportedTotal"
+                  data-ocid="review.reported_total_input"
+                  value={draft.reportedTotal}
+                  onChange={(e) =>
+                    patchDraft({ reportedTotal: e.target.value })
+                  }
+                  className="amount mt-1.5 rounded-xl transition-smooth"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  aria-invalid={!reportedTotalValid}
+                  min="0"
+                  disabled={paid}
+                />
+                {!reportedTotalValid && (
+                  <FieldError>Enter the total shown on the invoice.</FieldError>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Line items editor */}
@@ -476,6 +644,7 @@ export default function InvoiceReviewPage() {
                 size="sm"
                 data-ocid="review.add_item_button"
                 onClick={addItem}
+                disabled={paid}
                 className="press rounded-full border-border bg-card text-foreground shadow-subtle transition-smooth hover:bg-muted hover:shadow-lift"
               >
                 <Plus className="size-4" aria-hidden="true" />
@@ -490,9 +659,9 @@ export default function InvoiceReviewPage() {
                 </p>
               )}
               {draft.items.map((item, index) => {
-                const amountOk = parseCents(item.amount) !== null;
                 const unitOk = parseCents(item.unitPrice) !== null;
                 const qtyOk = parseQuantity(item.quantity) !== null;
+                const amount = lineItemAmount(item);
                 return (
                   <div
                     key={item.key}
@@ -517,6 +686,7 @@ export default function InvoiceReviewPage() {
                           }
                           className="mt-1 rounded-xl bg-card transition-smooth"
                           placeholder="Item description"
+                          disabled={paid}
                         />
                       </div>
                       <div className="sm:col-span-2">
@@ -536,6 +706,8 @@ export default function InvoiceReviewPage() {
                           className="amount mt-1 rounded-xl bg-card transition-smooth"
                           inputMode="numeric"
                           aria-invalid={!qtyOk}
+                          min="0"
+                          disabled={paid}
                         />
                       </div>
                       <div className="sm:col-span-2">
@@ -554,7 +726,11 @@ export default function InvoiceReviewPage() {
                           }
                           className="amount mt-1 rounded-xl bg-card transition-smooth"
                           inputMode="decimal"
-                          aria-invalid={!unitOk}
+                          aria-invalid={
+                            !unitOk || priceOrZero(item.unitPrice) < 0n
+                          }
+                          min="0"
+                          disabled={paid}
                         />
                       </div>
                       <div className="sm:col-span-2">
@@ -567,13 +743,10 @@ export default function InvoiceReviewPage() {
                         <Input
                           id={`amt-${item.key}`}
                           data-ocid={`review.item_amount_input.${index + 1}`}
-                          value={item.amount}
-                          onChange={(e) =>
-                            patchItem(item.key, { amount: e.target.value })
-                          }
+                          value={centsToInput(amount)}
                           className="amount mt-1 rounded-xl bg-card transition-smooth"
-                          inputMode="decimal"
-                          aria-invalid={!amountOk}
+                          readOnly
+                          aria-readonly="true"
                         />
                       </div>
                       <div className="col-span-2 flex items-end justify-end sm:col-span-1">
@@ -584,20 +757,29 @@ export default function InvoiceReviewPage() {
                           data-ocid={`review.remove_item_button.${index + 1}`}
                           onClick={() => removeItem(item.key)}
                           aria-label={`Remove line item ${index + 1}`}
+                          disabled={paid}
                           className="press rounded-full text-muted-foreground transition-smooth hover:bg-destructive/10 hover:text-destructive"
                         >
                           <Trash2 className="size-4" aria-hidden="true" />
                         </Button>
                       </div>
                     </div>
-                    {(!amountOk || !unitOk || !qtyOk) && (
+                    {(!unitOk ||
+                      !qtyOk ||
+                      priceOrZero(item.unitPrice) < 0n) && (
                       <FieldError>
-                        Enter a valid quantity and amounts for this row.
+                        Enter a whole-number quantity and non-negative unit
+                        price.
                       </FieldError>
                     )}
                   </div>
                 );
               })}
+              {draft.items.length === 0 && (
+                <FieldError>
+                  Add at least one line item before saving.
+                </FieldError>
+              )}
             </div>
           </div>
 
@@ -620,12 +802,22 @@ export default function InvoiceReviewPage() {
                   Corrections saved.
                 </p>
               )}
+              {(!draftIsSaved || currentInvoice.needsReview) && (
+                <p className="font-medium text-muted-foreground">
+                  Save corrections before approving.
+                </p>
+              )}
               {approveError && (
                 <p
                   data-ocid="review.approve_error"
                   className="font-medium text-destructive"
                 >
                   {approveError}
+                </p>
+              )}
+              {paid && (
+                <p className="font-medium text-muted-foreground">
+                  Paid invoices are locked to protect payment history.
                 </p>
               )}
             </div>
@@ -635,7 +827,7 @@ export default function InvoiceReviewPage() {
                 variant="secondary"
                 data-ocid="review.save_button"
                 onClick={handleSave}
-                disabled={!canSave}
+                disabled={!canSave || paid}
                 className="press rounded-full border border-border bg-card text-foreground shadow-subtle transition-smooth hover:bg-muted hover:shadow-lift"
               >
                 {updateInvoice.isPending ? "Saving…" : "Save corrections"}
@@ -644,7 +836,12 @@ export default function InvoiceReviewPage() {
                 type="button"
                 data-ocid="review.approve_button"
                 onClick={handleApprove}
-                disabled={approved || approveInvoice.isPending}
+                disabled={
+                  approved ||
+                  currentInvoice.needsReview ||
+                  !draftIsSaved ||
+                  approveInvoice.isPending
+                }
                 className="press rounded-full bg-primary-gradient text-primary-foreground shadow-subtle transition-smooth hover:shadow-lift"
               >
                 {approved
@@ -669,7 +866,9 @@ export default function InvoiceReviewPage() {
                 data-ocid="review.summary_subtotal"
                 className="amount font-medium text-foreground"
               >
-                {subtotal !== null ? formatCents(subtotal) : "—"}
+                {subtotal !== null
+                  ? formatCents(subtotal, draft.currency)
+                  : "—"}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3">
@@ -678,7 +877,16 @@ export default function InvoiceReviewPage() {
                 data-ocid="review.summary_tax"
                 className="amount font-medium text-foreground"
               >
-                {taxCents !== null ? formatCents(taxCents) : "—"}
+                {formatCents(taxCents, draft.currency)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted-foreground">Discount</dt>
+              <dd
+                data-ocid="review.summary_discount"
+                className="amount font-medium text-foreground"
+              >
+                {formatCents(discountCents, draft.currency)}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
@@ -687,7 +895,7 @@ export default function InvoiceReviewPage() {
                 data-ocid="review.summary_total"
                 className="amount text-base font-semibold text-foreground"
               >
-                {totalCents !== null ? formatCents(totalCents) : "—"}
+                {formatCents(totalCents, draft.currency)}
               </dd>
             </div>
           </dl>
@@ -704,6 +912,65 @@ export default function InvoiceReviewPage() {
             {checkPassed
               ? "Totals check passed."
               : "Numbers do not add up — check the fields below."}
+          </div>
+
+          <div className="mt-5 border-t border-border pt-5">
+            {!shareLink ? (
+              <Button
+                type="button"
+                variant="outline"
+                data-ocid="review.share_button"
+                disabled={sharePending || !draftIsSaved}
+                onClick={() => void handleCreateShareLink()}
+                className="w-full rounded-full border bg-card text-foreground hover:bg-muted"
+              >
+                <Share2 className="size-4" aria-hidden="true" />
+                {sharePending ? "Creating link…" : "Create share link"}
+              </Button>
+            ) : (
+              <div className="space-y-2">
+                <label
+                  htmlFor="invoice-share-link"
+                  className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+                >
+                  Read-only share link
+                </label>
+                <Input
+                  id="invoice-share-link"
+                  data-ocid="review.share_link_input"
+                  readOnly
+                  value={shareLink}
+                  className="rounded-xl text-xs"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-ocid="review.copy_share_link_button"
+                  onClick={() => void handleCopyShareLink()}
+                  className="w-full rounded-full border bg-card text-foreground hover:bg-muted"
+                >
+                  <Copy className="size-4" aria-hidden="true" />
+                  {shareCopied ? "Link copied" : "Copy link"}
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  Anyone with the complete link can view this invoice.
+                </p>
+              </div>
+            )}
+            {!draftIsSaved && !shareLink && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Save corrections before creating a share link.
+              </p>
+            )}
+            {shareError && (
+              <p
+                data-ocid="review.share_error"
+                role="alert"
+                className="mt-2 text-xs text-destructive"
+              >
+                {shareError}
+              </p>
+            )}
           </div>
         </SurfaceCard>
       </div>

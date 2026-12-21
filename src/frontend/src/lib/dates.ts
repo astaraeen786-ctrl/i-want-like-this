@@ -5,11 +5,17 @@
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+function dateFromIsoParts(year: number, month: number, day: number): Date {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date;
+}
+
 /** True when `value` is a real calendar date in `YYYY-MM-DD` form. */
 export function isValidIsoDate(value: string): boolean {
   if (!ISO_DATE.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
+  const date = dateFromIsoParts(year, month, day);
   return (
     date.getUTCFullYear() === year &&
     date.getUTCMonth() === month - 1 &&
@@ -26,7 +32,7 @@ export function formatInvoiceDate(value: string): string {
     day: "numeric",
     year: "numeric",
     timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, day)));
+  }).format(dateFromIsoParts(year, month, day));
 }
 
 /** Today as `YYYY-MM-DD` in the user's local calendar. */

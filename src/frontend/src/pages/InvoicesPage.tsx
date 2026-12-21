@@ -11,8 +11,8 @@ export default function InvoicesPage() {
             Invoices
           </h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Upload a PDF and we’ll read the vendor, date, line items, tax and
-            total — then check the arithmetic for you.
+            Add an invoice PDF. Pearly reads its text on this device, checks the
+            totals and saves everything in your encrypted local vault.
           </p>
         </header>
 

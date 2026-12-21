@@ -1,13 +1,7 @@
-import type { Invoice } from "@/backend";
-import { useBackendActor } from "@/lib/actor";
 import { extractPdfText } from "@/lib/pdf-text";
-import {
-  getCachedConfig,
-  loadConfig,
-  useInternetIdentity,
-} from "@caffeineai/core-infrastructure";
-import { StorageClient } from "@caffeineai/object-storage";
-import { HttpAgent } from "@icp-sdk/core/agent";
+import { extractInvoiceData } from "@/services/aiAssistant";
+import { getAppSettings } from "@/services/settings";
+import type { Invoice } from "@/types";
 import { useCallback, useState } from "react";
 import { useUploadInvoice } from "./useQueries";
 
@@ -20,115 +14,82 @@ export interface UploadState {
 }
 
 const IDLE: UploadState = { phase: "idle", progress: 0, fileName: null };
-
-/** Upper bound on browser-side PDF text extraction before we proceed with empty text. */
 const EXTRACT_TIMEOUT_MS = 15_000;
 
-/** Reject a promise that does not settle within `ms`, so the chain never hangs. */
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Timed out")), ms);
+    const timer = window.setTimeout(
+      () => reject(new Error("Reading this PDF took too long.")),
+      ms,
+    );
     promise.then(
       (value) => {
-        clearTimeout(timer);
+        window.clearTimeout(timer);
         resolve(value);
       },
-      (error) => {
-        clearTimeout(timer);
+      (error: unknown) => {
+        window.clearTimeout(timer);
         reject(error);
       },
     );
   });
 }
 
-/**
- * Upload an invoice PDF end to end:
- *  1. extract its text in the browser (bounded, falls back to empty text),
- *  2. store the bytes through the platform object-storage client to get a hash,
- *  3. create the invoice record with `uploadInvoice(fileName, fileHash, pdfText)`.
- *
- * The model call happens in the backend; this hook only supplies the text.
- */
+/** Extract PDF text and store the invoice and original file in encrypted IndexedDB. */
 export function useUploadInvoicePdf() {
-  const { actor } = useBackendActor();
-  const { identity } = useInternetIdentity();
   const upload = useUploadInvoice();
   const [state, setState] = useState<UploadState>(IDLE);
   const [localError, setLocalError] = useState<Error | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
 
   const uploadPdf = useCallback(
     async (file: File): Promise<Invoice> => {
-      if (!actor) throw new Error("Backend is not ready");
       setLocalError(null);
+      setWarning(null);
       setState({ phase: "reading", progress: 0, fileName: file.name });
 
+      let pdfText = "";
       try {
-        // Empty text is allowed: the backend flags unreadable invoices for review.
-        // Bound the extraction so a stuck stream never blocks the upload.
-        const pdfText = await withTimeout(
-          extractPdfText(file),
-          EXTRACT_TIMEOUT_MS,
-        ).catch(() => "");
+        pdfText = await withTimeout(extractPdfText(file), EXTRACT_TIMEOUT_MS);
+      } catch {
+        setWarning(
+          "Text could not be read from this PDF. It will be saved for manual review.",
+        );
+      }
 
+      let extracted: Parameters<typeof upload.mutateAsync>[0]["extracted"];
+      if (pdfText) {
         setState({ phase: "uploading", progress: 0, fileName: file.name });
-
-        const config = getCachedConfig() ?? (await loadConfig());
-        if (
-          !config.storage_gateway_url ||
-          config.storage_gateway_url === "nogateway"
-        ) {
-          throw new Error(
-            "File storage is not configured. Please try again in a moment.",
+        try {
+          extracted = await extractInvoiceData(pdfText, await getAppSettings());
+        } catch (cause) {
+          setWarning(
+            cause instanceof Error
+              ? cause.message
+              : "Pearly could not read the invoice. Review it manually.",
           );
         }
+      } else {
+        extracted = null;
+      }
 
-        const agent = new HttpAgent({
-          host: config.backend_host,
-          identity,
-        });
-        if (config.backend_host?.includes("localhost")) {
-          await agent.fetchRootKey().catch(() => undefined);
-        }
-
-        const storageClient = new StorageClient(
-          config.bucket_name,
-          config.storage_gateway_url,
-          config.backend_canister_id,
-          config.project_id,
-          agent,
-        );
-
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const { hash: fileHash } = await storageClient.putFile(
-          bytes,
-          (percentage) =>
-            setState({
-              phase: "uploading",
-              progress: percentage,
-              fileName: file.name,
-            }),
-          file.type || "application/pdf",
-          file.name,
-        );
-
+      setState({ phase: "saving", progress: 90, fileName: file.name });
+      try {
+        const invoice = await upload.mutateAsync({ file, pdfText, extracted });
         setState({ phase: "saving", progress: 100, fileName: file.name });
-        return await upload.mutateAsync({
-          fileName: file.name,
-          fileHash,
-          pdfText,
-        });
-      } catch (error) {
+        return invoice;
+      } catch (cause) {
         const normalized =
-          error instanceof Error
-            ? error
-            : new Error("Upload failed. Please try again.");
+          cause instanceof Error
+            ? cause
+            : new Error("Could not save this invoice in your browser.");
         setLocalError(normalized);
         throw normalized;
       } finally {
         setState(IDLE);
       }
     },
-    [actor, identity, upload],
+    [upload],
   );
 
   return {
@@ -136,8 +97,10 @@ export function useUploadInvoicePdf() {
     state,
     isPending: state.phase !== "idle",
     error: localError ?? upload.error,
+    warning,
     reset: () => {
       setLocalError(null);
+      setWarning(null);
       upload.reset();
     },
   };

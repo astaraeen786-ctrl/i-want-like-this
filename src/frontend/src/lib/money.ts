@@ -1,20 +1,28 @@
 /**
- * Money helpers. All amounts in this app are integer cents (Motoko `Int`).
+ * Money helpers. All amounts in this app are integer cents.
  * Never do arithmetic on formatted strings — parse to cents first.
  */
 
-const CURRENCY = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
+const WHOLE_NUMBER_FORMAT = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 0,
 });
 
-/** Format integer cents as `$1,234.50`. Handles negatives as `-$12.00`. */
-export function formatCents(cents: bigint | number): string {
-  const value = typeof cents === "bigint" ? Number(cents) : cents;
-  if (!Number.isFinite(value)) return "$0.00";
-  return CURRENCY.format(value / 100);
+const CURRENCY_SYMBOLS = {
+  NPR: "Rs. ",
+  INR: "₹",
+  USD: "$",
+} as const;
+
+/** Format integer cents using the selected currency's familiar symbol. */
+export function formatCents(
+  cents: bigint,
+  currency: keyof typeof CURRENCY_SYMBOLS = "USD",
+): string {
+  const sign = cents < 0n ? "-" : "";
+  const absolute = cents < 0n ? -cents : cents;
+  const whole = absolute / 100n;
+  const fraction = (absolute % 100n).toString().padStart(2, "0");
+  return `${sign}${CURRENCY_SYMBOLS[currency]}${WHOLE_NUMBER_FORMAT.format(whole)}.${fraction}`;
 }
 
 /**
@@ -22,7 +30,7 @@ export function formatCents(cents: bigint | number): string {
  * cents. Returns `null` when the input is not a valid amount.
  */
 export function parseCents(input: string): bigint | null {
-  const cleaned = input.replace(/[$,\s]/g, "").trim();
+  const cleaned = input.replace(/Rs\.?|₹|\$|,|\s/gi, "").trim();
   if (cleaned === "" || cleaned === "-") return null;
   if (!/^-?\d*(\.\d{0,2})?$/.test(cleaned)) return null;
   const negative = cleaned.startsWith("-");

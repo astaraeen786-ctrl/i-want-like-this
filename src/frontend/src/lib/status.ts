@@ -1,4 +1,4 @@
-import type { InvoiceStatus } from "@/backend";
+import type { InvoiceStatus } from "@/types";
 
 /** Exact badge copy for each invoice status. */
 export const STATUS_LABEL: Record<InvoiceStatus, string> = {

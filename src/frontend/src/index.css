@@ -367,3 +367,79 @@
     transform: none;
   }
 }
+
+@media print {
+  @page {
+    size: auto;
+    margin: 12mm;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 0;
+    background: white !important;
+  }
+
+  body {
+    color: black !important;
+    font-size: 11pt;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  [data-ocid="page.container"] {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  [data-ocid="share.page"] {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    color: black;
+    background: white;
+  }
+
+  [data-ocid="share.page"] * {
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  [data-ocid="share.page"] .print\:hidden {
+    display: none !important;
+  }
+
+  [data-ocid="share.page"] [data-ocid="page.card"] {
+    border: 1px solid #ccc;
+    background: white !important;
+    break-inside: avoid;
+  }
+
+  [data-ocid="share.page"] .bg-pearl {
+    background: white !important;
+    background-image: none !important;
+  }
+
+  [data-ocid="share.page"] .text-muted-foreground {
+    color: #444 !important;
+  }
+
+  [data-ocid="share.page"] .text-foreground,
+  [data-ocid="share.page"] .text-card-foreground {
+    color: black !important;
+  }
+
+  [data-ocid="share.page"] li {
+    break-inside: avoid;
+  }
+}

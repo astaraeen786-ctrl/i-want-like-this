@@ -1,0 +1,155 @@
+export type Id = string;
+export type Timestamp = number;
+
+export const InvoiceStatus = {
+  approved: "approved",
+  needsReview: "needsReview",
+  ready: "ready",
+} as const;
+
+export type InvoiceStatus = (typeof InvoiceStatus)[keyof typeof InvoiceStatus];
+
+export const PaymentStatus = {
+  draft: "draft",
+  unpaid: "unpaid",
+  paid: "paid",
+} as const;
+
+export type PaymentStatus = (typeof PaymentStatus)[keyof typeof PaymentStatus];
+
+export const CURRENCY_CODES = ["NPR", "INR", "USD"] as const;
+export type Currency = (typeof CURRENCY_CODES)[number];
+
+export interface LineItem {
+  description: string;
+  quantity: bigint;
+  unitPrice: bigint;
+  amount: bigint;
+}
+
+export interface Invoice {
+  id: Id;
+  invoiceNumber: string;
+  currency: Currency;
+  paymentStatus: PaymentStatus;
+  vendor: string;
+  invoiceDate: string;
+  items: LineItem[];
+  tax: bigint;
+  discount: bigint;
+  total: bigint;
+  reportedTotal: bigint;
+  hasReportedTotal: boolean;
+  needsReview: boolean;
+  approved: boolean;
+  fileName: string;
+  fileType: string;
+  pdfText: string;
+  pdfBlob?: Blob;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export type InvoiceSummary = Pick<
+  Invoice,
+  | "id"
+  | "invoiceNumber"
+  | "currency"
+  | "paymentStatus"
+  | "vendor"
+  | "invoiceDate"
+  | "total"
+  | "fileName"
+  | "createdAt"
+  | "updatedAt"
+> & {
+  status: InvoiceStatus;
+};
+
+export type ExportInvoice = Pick<
+  Invoice,
+  | "id"
+  | "invoiceNumber"
+  | "currency"
+  | "paymentStatus"
+  | "vendor"
+  | "invoiceDate"
+  | "tax"
+  | "discount"
+  | "total"
+  | "approved"
+> & {
+  status: InvoiceStatus;
+};
+
+export const MessageRole = {
+  user: "user",
+  assistant: "assistant",
+} as const;
+
+export type MessageRole = (typeof MessageRole)[keyof typeof MessageRole];
+
+export interface Message {
+  id: Id;
+  conversationId: Id;
+  content: string;
+  createdAt: Timestamp;
+  role: MessageRole;
+}
+
+export interface Conversation {
+  id: Id;
+  title: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export type ConversationSummary = Conversation;
+
+export interface ConversationWithMessages {
+  conversation: Conversation;
+  messages: Message[];
+}
+
+export interface AssistantTurn {
+  userMessage: Message;
+  assistantMessage: Message;
+}
+
+export interface ContactProfile {
+  phone: string;
+  email: string;
+  updatedAt: Timestamp;
+}
+
+export interface AppSettings {
+  ollamaEndpoint: string;
+  ollamaModel: string;
+  allowRemoteInvoiceProcessing: boolean;
+  remoteInvoiceConsentEndpoint: string | null;
+}
+
+export interface InvoiceDraftUpdate {
+  id: Id;
+  currency: Currency;
+  vendor: string;
+  invoiceDate: string;
+  items: LineItem[];
+  tax: bigint;
+  discount: bigint;
+  total: bigint;
+  reportedTotal?: bigint;
+}
+
+export interface InvoiceSharePayload {
+  format: "pearly-invoice-share";
+  version: 1;
+  invoiceNumber: string;
+  currency: Currency;
+  vendor: string;
+  invoiceDate: string;
+  items: LineItem[];
+  tax: bigint;
+  discount: bigint;
+  total: bigint;
+}

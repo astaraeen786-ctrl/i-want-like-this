@@ -164,13 +164,28 @@ export function isSpeechSynthesisSupported(): boolean {
 }
 
 /** Speak `text` in `lang`; cancels any in-progress utterance first. */
-export function speak(text: string, lang: string): void {
+export function speak(
+  text: string,
+  lang: string,
+  onFinished?: () => void,
+): boolean {
   const synth = speechWindow()?.speechSynthesis;
-  if (!synth || !text.trim()) return;
+  if (!synth || !text.trim()) return false;
   synth.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = lang;
+  if (onFinished) {
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      onFinished();
+    };
+    utterance.onend = finish;
+    utterance.onerror = finish;
+  }
   synth.speak(utterance);
+  return true;
 }
 
 /** Stop any in-progress speech. */

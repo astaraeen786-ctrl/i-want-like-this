@@ -1,4 +1,3 @@
-import type { Id } from "@/backend";
 import { PageContainer } from "@/components/PageContainer";
 import { Composer } from "@/components/assistant/Composer";
 import { ConversationList } from "@/components/assistant/ConversationList";
@@ -12,6 +11,7 @@ import {
   useSendAssistantMessage,
 } from "@/hooks/useAssistant";
 import { speak, stopSpeaking } from "@/lib/speech";
+import type { Id } from "@/types";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 export default function AssistantPage() {
@@ -106,8 +106,13 @@ export default function AssistantPage() {
         setSpeakingId(null);
         return;
       }
-      speak(text, language);
-      setSpeakingId(id);
+      if (
+        speak(text, language, () => {
+          setSpeakingId((current) => (current === id ? null : current));
+        })
+      ) {
+        setSpeakingId(id);
+      }
     },
     [language, messages, speakingId],
   );

@@ -74,6 +74,8 @@ Content `px-4 sm:px-6 lg:px-8 py-8 lg:py-12`, card gaps `space-y-6`, table rows 
 - Export CSV: secondary pill button with `Download` lucide icon, `rounded-full border bg-card text-foreground hover:bg-muted`, sits top-right of the invoice list card header, aligned with the "Invoices" heading row.
 - Cards: `rounded-bubble bg-card border shadow-bubble`; sign-in panel `rounded-bubble-lg shadow-glow p-8 bg-pearl`.
 - Badges: pill `rounded-full px-2.5 py-0.5 text-xs font-medium`; Needs review `bg-warning/15 text-warning-foreground border-warning/30`, Ready `bg-accent text-accent-foreground`, Approved `bg-success/15 text-success border-success/30`; status change plays `animate-status-flash`.
+- Payment badges use the same pill system: Draft `bg-accent text-accent-foreground`, Unpaid `bg-warning/15 text-warning-foreground`, Paid `bg-success/15 text-success`; currency selectors use the existing rounded-xl control style.
+- Invoice amounts remain integer minor units and display the selected currency symbol: NPR `Rs.`, INR `₹`, USD `$`. Changing currency changes the displayed unit only; it does not convert values.
 - Banners: `rounded-2xl border px-4 py-3`; fail `border-warning/40 bg-warning/10`, pass `border-success/40 bg-success/10`.
 - Fields: `Input`/`Label` shadcn with `rounded-xl`; amounts use `.amount`.
 
@@ -150,8 +152,9 @@ Fraunces serif "Pearly" wordmark with a plum pearl dot, paired with plump 1.75re
 - Upload label: `Upload invoice PDF`
 - Upload helper: `Only PDF invoices are accepted.`
 - Choose button: `Choose PDF`
-- Table columns: `Vendor`, `Date`, `Total`, `Status`
+- Invoice list columns: `Invoice`, `Date`, `Total`, `Review`, `Payment`
 - Status badges: `Needs review`, `Ready`, `Approved`
+- Payment badges and filters: `Draft`, `Unpaid`, `Paid`
 - Empty state: `No invoices yet` — hint: `Upload your first PDF to get started.`
 - Pending row: `Reading invoice…`
 - Review title: `Review invoice`
@@ -160,7 +163,7 @@ Fraunces serif "Pearly" wordmark with a plum pearl dot, paired with plump 1.75re
 - Pass banner: `Totals check passed.`
 - Fields: `Vendor`, `Date`, `Tax`, `Total`, line item `Description`, `Quantity`, `Unit price`, `Amount`
 - Summary labels: `Items subtotal`, `Tax`, `Total`
-- Actions: `Save corrections`, `Approve invoice`, `Export CSV`
+- Actions: `Save corrections`, `Approve invoice`, `Mark as Paid`, `Export CSV`
 - Nav labels: `Invoices`, `Assistant`, `My details`
 - Assistant: title `Assistant`, subtitle `Ask anything about your business.`, `New chat`, `Chats`, placeholder `Ask a business question`, `Send`, pending `Thinking…`, retry `Try again`, empty `Ask your first question to get started.`
 - Voice: `Voice language`, options `English`/`Nepali`/`Hindi`/`Maithili`, `Speak`, `Listening…`, `Stop`, `Read aloud`, `Stop reading`, note `Voice uses your browser's speech features. Maithili support depends on your browser.`

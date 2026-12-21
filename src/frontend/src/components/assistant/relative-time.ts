@@ -1,6 +1,6 @@
-/** Relative "last updated" label for a nanosecond backend timestamp. */
-export function formatRelativeTime(timestamp: bigint): string {
-  const date = new Date(Number(timestamp / 1_000_000n));
+/** Relative "last updated" label for a browser timestamp in milliseconds. */
+export function formatRelativeTime(timestamp: number): string {
+  const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return "";
   const diffMs = Date.now() - date.getTime();
   const minutes = Math.floor(diffMs / 60_000);
