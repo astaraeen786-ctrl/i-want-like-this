@@ -14,6 +14,7 @@ import {
   listEncryptedRecords,
   putEncryptedRecord,
 } from "./db";
+import { listLocalInvoices } from "./localInvoices";
 import { getAppSettings } from "./settings";
 
 function recordId(id: Id): string {
@@ -81,6 +82,7 @@ export async function deleteLocalConversation(id: Id): Promise<boolean> {
 export async function sendLocalAssistantMessage(
   conversationId: Id,
   content: string,
+  replyLanguage?: string,
 ): Promise<AssistantTurn> {
   const conversation = await loadConversation(conversationId);
   if (!conversation) throw new Error("That conversation could not be found.");
@@ -88,7 +90,14 @@ export async function sendLocalAssistantMessage(
   if (!normalized) throw new Error("Type a question before sending.");
 
   const settings = await getAppSettings();
-  const reply = await askAssistant(normalized, conversation.messages, settings);
+  const invoices = await listLocalInvoices();
+  const reply = await askAssistant(
+    normalized,
+    conversation.messages,
+    settings,
+    invoices,
+    replyLanguage,
+  );
   const createdAt = Date.now();
   const userMessage: Message = {
     id: crypto.randomUUID(),

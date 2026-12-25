@@ -34,10 +34,10 @@ function toRow(fields: readonly string[]): string {
 }
 
 /**
- * Build RFC 4180 CSV text from approved invoices, including their currency and
- * payment status. Money values are plain decimals paired with a currency code.
+ * Build RFC 4180 CSV text from vault invoices, including currency, approval,
+ * and payment status. Money values are plain decimals paired with a currency code.
  */
-export function buildApprovedInvoicesCsv(rows: ExportInvoice[]): string {
+export function buildInvoicesCsv(rows: ExportInvoice[]): string {
   const lines = [toRow(HEADER)];
   for (const invoice of rows) {
     lines.push(
@@ -50,11 +50,20 @@ export function buildApprovedInvoicesCsv(rows: ExportInvoice[]): string {
         centsToDecimal(invoice.discount),
         centsToDecimal(invoice.total),
         invoice.paymentStatus === "paid" ? "Paid" : "Unpaid",
-        "Approved",
+        invoice.approved
+          ? "Approved"
+          : invoice.status === "needsReview"
+            ? "Needs review"
+            : "Ready",
       ]),
     );
   }
+
   return `${lines.join("\r\n")}\r\n`;
+}
+
+export function buildApprovedInvoicesCsv(rows: ExportInvoice[]): string {
+  return buildInvoicesCsv(rows);
 }
 
 /** Trigger a browser download of `text` as a `.csv` file. */

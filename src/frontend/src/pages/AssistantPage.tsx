@@ -3,6 +3,7 @@ import { Composer } from "@/components/assistant/Composer";
 import { ConversationList } from "@/components/assistant/ConversationList";
 import { MessageThread } from "@/components/assistant/MessageThread";
 import { VoiceControls } from "@/components/assistant/VoiceControls";
+import { Button } from "@/components/ui/button";
 import {
   useConversation,
   useConversations,
@@ -10,8 +11,21 @@ import {
   useDeleteConversation,
   useSendAssistantMessage,
 } from "@/hooks/useAssistant";
+import { buildInvoicesCsv, downloadCsv } from "@/lib/csv-export";
+import { formatCents } from "@/lib/money";
 import { speak, stopSpeaking } from "@/lib/speech";
-import type { Id } from "@/types";
+import {
+  CLOUD_AI_CONSENT_MESSAGE,
+  CLOUD_AI_UNAVAILABLE_MESSAGE,
+  OLLAMA_UNAVAILABLE_MESSAGE,
+} from "@/services/aiAssistant";
+import { getLocalContact } from "@/services/localContacts";
+import {
+  listLocalInvoices,
+  listLocalInvoicesForExport,
+} from "@/services/localInvoices";
+import type { Id, InvoiceSummary } from "@/types";
+import { Link } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 export default function AssistantPage() {
@@ -24,6 +38,7 @@ export default function AssistantPage() {
 
   const [draft, setDraft] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [language, setLanguage] = useState("en-US");
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const lastSentRef = useRef<string | null>(null);
@@ -39,7 +54,7 @@ export default function AssistantPage() {
   }, [messages]);
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, replyLanguage?: string) => {
       const content = text.trim();
       if (!content) return;
       setErrorMessage(null);
@@ -51,7 +66,11 @@ export default function AssistantPage() {
           conversationId = created.id;
           setActiveId(created.id);
         }
-        await sendMessage.mutateAsync({ conversationId, content });
+        await sendMessage.mutateAsync({
+          conversationId,
+          content,
+          replyLanguage,
+        });
       } catch (error) {
         setErrorMessage(
           error instanceof Error
@@ -63,12 +82,97 @@ export default function AssistantPage() {
     [activeId, createConversation, sendMessage],
   );
 
+  const runRequestedAction = useCallback((request: string) => {
+    const normalized = request.toLowerCase();
+    if (
+      /\b(?:export|download)\b.*\bcsv\b|\bcsv\b.*\b(?:export|download)\b/.test(
+        normalized,
+      )
+    ) {
+      setActionNotice("Preparing your approved invoices CSV…");
+      void listLocalInvoicesForExport()
+        .then((vaultInvoices) => {
+          if (!vaultInvoices.length) {
+            setActionNotice("There are no invoices to export yet.");
+            return;
+          }
+          downloadCsv(buildInvoicesCsv(vaultInvoices), "pearly-invoices.csv");
+          setActionNotice("Your approved invoices CSV was downloaded.");
+        })
+        .catch((cause: unknown) => {
+          setErrorMessage(
+            cause instanceof Error
+              ? cause.message
+              : "Could not export invoices.",
+          );
+        });
+      return;
+    }
+
+    const hasWhatsApp = /\bwhats\s?app\b|\bwa\.me\b/i.test(request);
+    const isWhatsApp =
+      hasWhatsApp && /\b(?:share|send|message|draft|open)\b/i.test(request);
+    const isEmail =
+      /\b(?:email|mail)\b/i.test(request) &&
+      /\b(?:summary|invoice|invoices)\b/i.test(request);
+    if (!isWhatsApp && !isEmail) return;
+
+    const popup = window.open("about:blank", "_blank");
+    if (!popup) {
+      setErrorMessage("Allow pop-ups to open your prepared summary.");
+      return;
+    }
+    popup.opener = null;
+    setActionNotice(
+      isWhatsApp
+        ? "Preparing your WhatsApp summary…"
+        : "Preparing your email summary…",
+    );
+    void Promise.all([listLocalInvoices(), getLocalContact()])
+      .then(([vaultInvoices, contact]) => {
+        const summary = formatInvoiceSummary(vaultInvoices);
+        const text = `Pearly invoice summary\n${summary}`;
+        if (isWhatsApp) {
+          const number = contact?.phone.replace(/\D/g, "");
+          if (!number) {
+            popup.close();
+            setActionNotice("Add a WhatsApp phone number in My details first.");
+            return;
+          }
+          popup.location.href = `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+          setActionNotice("Your prepared WhatsApp summary is ready to review.");
+          return;
+        }
+        if (!contact?.email) {
+          popup.close();
+          setActionNotice("Add an email address in My details first.");
+          return;
+        }
+        const recipient = encodeURIComponent(contact.email).replace(
+          /%40/gi,
+          "@",
+        );
+        popup.location.href = `mailto:${recipient}?subject=${encodeURIComponent("Pearly invoice summary")}&body=${encodeURIComponent(text)}`;
+        setActionNotice("Your prepared email summary is ready to review.");
+      })
+      .catch((cause: unknown) => {
+        popup.close();
+        setErrorMessage(
+          cause instanceof Error
+            ? cause.message
+            : "Could not prepare the invoice summary.",
+        );
+      });
+  }, []);
+
   const handleSubmit = useCallback(() => {
     const content = draft;
     if (!content.trim()) return;
     setDraft("");
+    setActionNotice(null);
+    runRequestedAction(content);
     void send(content);
-  }, [draft, send]);
+  }, [draft, runRequestedAction, send]);
 
   const handleRetry = useCallback(() => {
     const content = lastSentRef.current;
@@ -78,6 +182,7 @@ export default function AssistantPage() {
   const handleNewChat = useCallback(() => {
     setActiveId(undefined);
     setErrorMessage(null);
+    setActionNotice(null);
     setDraft("");
   }, []);
 
@@ -118,13 +223,15 @@ export default function AssistantPage() {
   );
 
   const handleTranscript = useCallback(
-    (transcript: string) => {
+    (transcript: string, replyLanguage?: string) => {
       const text = transcript.trim();
       if (!text) return;
       setDraft("");
-      void send(text);
+      setActionNotice(null);
+      runRequestedAction(text);
+      void send(text, replyLanguage);
     },
-    [send],
+    [runRequestedAction, send],
   );
 
   const isPending = sendMessage.isPending || createConversation.isPending;
@@ -140,6 +247,14 @@ export default function AssistantPage() {
             Ask anything about your business.
           </p>
         </header>
+        {actionNotice && (
+          <output
+            data-ocid="assistant.action_notice"
+            className="block rounded-2xl border border-border bg-card/70 px-4 py-3 text-sm text-muted-foreground"
+          >
+            {actionNotice}
+          </output>
+        )}
 
         <div className="flex flex-col gap-4 lg:flex-row lg:items-stretch">
           <ConversationList
@@ -165,6 +280,52 @@ export default function AssistantPage() {
               onReadAloud={handleReadAloud}
               onRetry={handleRetry}
             />
+            {(latestReply === OLLAMA_UNAVAILABLE_MESSAGE ||
+              latestReply === CLOUD_AI_UNAVAILABLE_MESSAGE ||
+              latestReply === CLOUD_AI_CONSENT_MESSAGE ||
+              errorMessage === CLOUD_AI_UNAVAILABLE_MESSAGE ||
+              errorMessage === CLOUD_AI_CONSENT_MESSAGE) && (
+              <Button
+                asChild
+                variant="outline"
+                data-ocid="assistant.settings_link"
+                className="mb-3 w-fit rounded-full"
+              >
+                <Link to="/settings">
+                  On mobile? Add a free Gemini or Groq API key in Settings
+                </Link>
+              </Button>
+            )}
+
+            <div className="mb-3 flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                data-ocid="assistant.export_csv_action"
+                onClick={() => runRequestedAction("Export CSV")}
+                className="rounded-full"
+              >
+                Export CSV
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                data-ocid="assistant.whatsapp_action"
+                onClick={() => runRequestedAction("Share summary on WhatsApp")}
+                className="rounded-full"
+              >
+                Share summary on WhatsApp
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                data-ocid="assistant.email_action"
+                onClick={() => runRequestedAction("Email invoice summary")}
+                className="rounded-full"
+              >
+                Email summary
+              </Button>
+            </div>
 
             <Composer
               value={draft}
@@ -185,4 +346,14 @@ export default function AssistantPage() {
       </div>
     </PageContainer>
   );
+}
+
+function formatInvoiceSummary(invoices: InvoiceSummary[]): string {
+  if (!invoices.length) return "No invoices are saved in this vault.";
+  return invoices
+    .map(
+      (invoice) =>
+        `${invoice.invoiceNumber} | ${invoice.vendor || "Unknown vendor"} | ${invoice.invoiceDate || "No date"} | ${invoice.status} | ${invoice.paymentStatus} | ${invoice.currency} ${formatCents(invoice.total, invoice.currency)}`,
+    )
+    .join("\n");
 }

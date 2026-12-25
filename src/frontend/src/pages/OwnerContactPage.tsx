@@ -36,6 +36,7 @@ export default function OwnerContactPage() {
                 <ContactForm
                   initialPhone={contact?.phone ?? ""}
                   initialEmail={contact?.email ?? ""}
+                  initialPaymentQrDataUrl={contact?.paymentQrDataUrl ?? ""}
                 />
 
                 {contact ? (

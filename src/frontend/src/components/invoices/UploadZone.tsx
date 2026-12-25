@@ -14,7 +14,7 @@ import { useRef, useState } from "react";
 
 const PHASE_LABEL: Record<string, string> = {
   reading: "Reading PDF on this device…",
-  uploading: "Checking with local AI…",
+  uploading: "Checking with AI…",
   saving: "Encrypting and saving locally…",
 };
 

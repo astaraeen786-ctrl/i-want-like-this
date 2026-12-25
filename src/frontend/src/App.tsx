@@ -1,11 +1,5 @@
 import { Layout } from "@/components/Layout";
 import { LocalVaultProvider } from "@/components/LocalVaultProvider";
-import AssistantPage from "@/pages/AssistantPage";
-import InvoiceReviewPage from "@/pages/InvoiceReviewPage";
-import InvoicesPage from "@/pages/InvoicesPage";
-import OwnerContactPage from "@/pages/OwnerContactPage";
-import SettingsPage from "@/pages/SettingsPage";
-import SharedInvoicePage from "@/pages/SharedInvoicePage";
 import {
   Outlet,
   RouterProvider,
@@ -14,6 +8,14 @@ import {
   createRouter,
   useRouterState,
 } from "@tanstack/react-router";
+import { Suspense, lazy } from "react";
+
+const AssistantPage = lazy(() => import("@/pages/AssistantPage"));
+const InvoiceReviewPage = lazy(() => import("@/pages/InvoiceReviewPage"));
+const InvoicesPage = lazy(() => import("@/pages/InvoicesPage"));
+const OwnerContactPage = lazy(() => import("@/pages/OwnerContactPage"));
+const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
+const SharedInvoicePage = lazy(() => import("@/pages/SharedInvoicePage"));
 
 /**
  * The app shell only mounts inside the authenticated subtree, so a signed-out
@@ -90,5 +92,18 @@ declare module "@tanstack/react-router" {
 }
 
 export default function App() {
-  return <RouterProvider router={router} />;
+  return (
+    <Suspense
+      fallback={
+        <output
+          className="min-h-screen bg-background p-8 text-center text-sm text-muted-foreground"
+          aria-live="polite"
+        >
+          Loading Pearly…
+        </output>
+      }
+    >
+      <RouterProvider router={router} />
+    </Suspense>
+  );
 }

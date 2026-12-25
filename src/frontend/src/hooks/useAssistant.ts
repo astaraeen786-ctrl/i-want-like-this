@@ -47,13 +47,14 @@ export function useCreateConversation() {
 export interface SendAssistantMessageInput {
   conversationId: Id;
   content: string;
+  replyLanguage?: string;
 }
 
 export function useSendAssistantMessage() {
   const queryClient = useQueryClient();
   return useMutation<AssistantTurn, Error, SendAssistantMessageInput>({
-    mutationFn: ({ conversationId, content }) =>
-      sendLocalAssistantMessage(conversationId, content),
+    mutationFn: ({ conversationId, content, replyLanguage }) =>
+      sendLocalAssistantMessage(conversationId, content, replyLanguage),
     onSuccess: (_turn, { conversationId }) => {
       void queryClient.invalidateQueries({
         queryKey: assistantKeys.detail(conversationId),

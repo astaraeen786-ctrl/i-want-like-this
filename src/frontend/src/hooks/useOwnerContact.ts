@@ -17,12 +17,14 @@ export function useOwnerContact() {
 export interface SaveContactInput {
   phone: string;
   email: string;
+  paymentQrDataUrl: string;
 }
 
 export function useSaveOwnerContact() {
   const queryClient = useQueryClient();
   return useMutation<ContactProfile, Error, SaveContactInput>({
-    mutationFn: ({ phone, email }) => saveLocalContact(phone, email),
+    mutationFn: ({ phone, email, paymentQrDataUrl }) =>
+      saveLocalContact(phone, email, paymentQrDataUrl),
     onSuccess: (contact) => {
       queryClient.setQueryData(ownerContactKeys.detail(), contact);
       void queryClient.invalidateQueries({ queryKey: ownerContactKeys.all });

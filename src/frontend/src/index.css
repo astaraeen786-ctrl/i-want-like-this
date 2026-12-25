@@ -173,8 +173,20 @@
   * {
     @apply border-border;
   }
-  body {
+  :root:not(.dark) body {
     @apply bg-background text-foreground font-body antialiased;
+    background-color: #f7f5fa;
+    background-image: radial-gradient(
+        ellipse at 12% 8%,
+        rgba(110, 44, 128, 0.1),
+        transparent 38%
+      ),
+      radial-gradient(
+        ellipse at 92% 24%,
+        rgba(148, 116, 184, 0.11),
+        transparent 34%
+      ), linear-gradient(145deg, #f7f5fa 0%, #ede9f5 100%);
+    background-attachment: fixed;
   }
   h1,
   h2,
@@ -188,13 +200,13 @@
     transition-property: color, background-color, border-color,
       text-decoration-color, fill, stroke, outline-color, opacity, box-shadow,
       transform, filter, backdrop-filter;
-    transition-duration: 0.3s;
-    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 200ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* Soft hover lift for interactive bubble surfaces */
   .lift {
-    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.32s
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms
       cubic-bezier(0.22, 1, 0.36, 1);
   }
   .lift:hover {
@@ -205,6 +217,10 @@
   /* Press feedback */
   .press:active {
     transform: scale(0.97);
+  }
+  .press {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms
+      cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* Pearl sheen — a faint diagonal highlight across card tops */
@@ -272,20 +288,18 @@
   @supports (backdrop-filter: blur(1px)) or
     (-webkit-backdrop-filter: blur(1px)) {
     .glass {
-      background-color: oklch(var(--glass-fill) / 0.62);
-      backdrop-filter: blur(20px) saturate(140%);
-      -webkit-backdrop-filter: blur(20px) saturate(140%);
-      border: 1px solid oklch(var(--glass-border) / 0.55);
-      box-shadow: inset 0 1px 0 0 oklch(var(--glass-highlight) / 0.6),
-        var(--shadow-bubble);
+      background-color: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(16px) saturate(140%);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
+      border: 1px solid rgba(110, 44, 128, 0.14);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8), var(--shadow-bubble);
     }
     .glass-strong {
-      background-color: oklch(var(--glass-fill-strong) / 0.82);
-      backdrop-filter: blur(28px) saturate(150%);
-      -webkit-backdrop-filter: blur(28px) saturate(150%);
-      border: 1px solid oklch(var(--glass-border) / 0.6);
-      box-shadow: inset 0 1px 0 0 oklch(var(--glass-highlight) / 0.7),
-        var(--shadow-bubble);
+      background-color: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(20px) saturate(150%);
+      -webkit-backdrop-filter: blur(20px) saturate(150%);
+      border: 1px solid rgba(110, 44, 128, 0.16);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.9), var(--shadow-bubble);
     }
   }
   /* Soft inner top highlight — the "polished pearl" rim */
@@ -384,6 +398,8 @@
   body {
     color: black !important;
     font-size: 11pt;
+    background: white !important;
+    background-image: none !important;
   }
 
   *,
@@ -423,6 +439,12 @@
     border: 1px solid #ccc;
     background: white !important;
     break-inside: avoid;
+  }
+
+  [data-ocid="share.page"] .glass,
+  [data-ocid="share.page"] .glass-strong {
+    border: 1px solid #ccc;
+    background: white !important;
   }
 
   [data-ocid="share.page"] .bg-pearl {

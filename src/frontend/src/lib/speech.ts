@@ -7,6 +7,8 @@
 export interface VoiceLanguage {
   code: string;
   label: string;
+  recognitionCode?: string;
+  assistantLanguage?: string;
 }
 
 /** Languages offered in the voice selector, in display order. */
@@ -14,8 +16,20 @@ export const VOICE_LANGUAGES: VoiceLanguage[] = [
   { code: "en-US", label: "English" },
   { code: "ne-NP", label: "Nepali" },
   { code: "hi-IN", label: "Hindi" },
-  { code: "mai-IN", label: "Maithili" },
+  {
+    code: "mai-IN",
+    label: "Maithili",
+    recognitionCode: "hi-IN",
+    assistantLanguage: "Maithili",
+  },
 ];
+
+export function voiceOption(code: string): VoiceLanguage {
+  return (
+    VOICE_LANGUAGES.find((language) => language.code === code) ??
+    VOICE_LANGUAGES[0]
+  );
+}
 
 /** Explains that voice relies on the browser and Maithili support varies. */
 export const speechSupportNote =
@@ -173,7 +187,7 @@ export function speak(
   if (!synth || !text.trim()) return false;
   synth.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = lang;
+  utterance.lang = voiceOption(lang).code;
   if (onFinished) {
     let finished = false;
     const finish = () => {

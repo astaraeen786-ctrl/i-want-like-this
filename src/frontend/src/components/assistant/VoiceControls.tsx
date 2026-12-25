@@ -13,6 +13,7 @@ import {
   speak,
   speechSupportNote,
   stopSpeaking,
+  voiceOption,
 } from "@/lib/speech";
 import type { Recognizer } from "@/lib/speech";
 import { Mic, Square, Volume2, VolumeX } from "lucide-react";
@@ -23,7 +24,7 @@ export interface VoiceControlsProps {
   language: string;
   onLanguageChange: (code: string) => void;
   /** Called with a recognised transcript to fill and submit the composer. */
-  onTranscript: (transcript: string) => void;
+  onTranscript: (transcript: string, replyLanguage?: string) => void;
   /** Latest assistant reply text available for read-aloud. */
   latestReply: string;
 }
@@ -46,10 +47,13 @@ export function VoiceControls({
 }: VoiceControlsProps) {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [liveMode, setLiveMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const recognizerRef = useRef<Recognizer | null>(null);
   const finalTranscriptRef = useRef("");
+  const lastSpokenReplyRef = useRef("");
+  const liveModeRef = useRef(false);
 
   const recognitionSupported = isSpeechRecognitionSupported();
   const synthesisSupported = isSpeechSynthesisSupported();
@@ -64,7 +68,8 @@ export function VoiceControls({
   const startListening = useCallback(() => {
     setError(null);
     finalTranscriptRef.current = "";
-    const recognizer = createRecognizer(language, {
+    const option = voiceOption(language);
+    const recognizer = createRecognizer(option.recognitionCode ?? language, {
       onResult: (transcript, isFinal) => {
         if (isFinal && transcript) finalTranscriptRef.current = transcript;
       },
@@ -78,13 +83,56 @@ export function VoiceControls({
         recognizerRef.current = null;
         const transcript = finalTranscriptRef.current.trim();
         finalTranscriptRef.current = "";
-        if (transcript) onTranscript(transcript);
+        if (transcript) {
+          onTranscript(transcript, option.assistantLanguage);
+        }
       },
     });
     recognizerRef.current = recognizer;
     setIsListening(true);
     recognizer.start();
   }, [language, onTranscript]);
+
+  useEffect(() => {
+    liveModeRef.current = liveMode;
+  }, [liveMode]);
+
+  useEffect(() => {
+    if (
+      !liveMode ||
+      !latestReply.trim() ||
+      latestReply === lastSpokenReplyRef.current
+    ) {
+      return;
+    }
+    lastSpokenReplyRef.current = latestReply;
+    if (
+      speak(latestReply, language, () => {
+        setIsSpeaking(false);
+        if (liveModeRef.current) {
+          window.setTimeout(startListening, 250);
+        }
+      })
+    ) {
+      setIsSpeaking(true);
+    }
+  }, [language, latestReply, liveMode, startListening]);
+
+  const handleLiveModeToggle = useCallback(() => {
+    const nextValue = !liveMode;
+    if (nextValue) {
+      lastSpokenReplyRef.current = latestReply;
+      setError(null);
+      liveModeRef.current = true;
+      startListening();
+    } else {
+      liveModeRef.current = false;
+      stopSpeaking();
+      setIsSpeaking(false);
+      stopListening();
+    }
+    setLiveMode(nextValue);
+  }, [latestReply, liveMode, startListening, stopListening]);
 
   const handleSpeakToggle = useCallback(() => {
     if (isListening) {
@@ -149,6 +197,26 @@ export function VoiceControls({
             </SelectContent>
           </Select>
         </div>
+
+        <button
+          type="button"
+          data-ocid="assistant.voice.live_mode_toggle"
+          aria-pressed={liveMode}
+          onClick={handleLiveModeToggle}
+          disabled={!recognitionSupported || !synthesisSupported}
+          className={[
+            "press inline-flex h-9 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60",
+            liveMode
+              ? "border-primary/40 bg-primary/10 text-primary"
+              : "border-border bg-card text-foreground hover:bg-muted",
+          ].join(" ")}
+        >
+          <span
+            aria-hidden="true"
+            className={`size-2 rounded-full ${liveMode ? "bg-primary listening-pulse" : "bg-muted-foreground"}`}
+          />
+          Live Voice Mode {liveMode ? "On" : "Off"}
+        </button>
 
         <button
           type="button"

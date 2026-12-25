@@ -1,5 +1,6 @@
 import { extractPdfText } from "@/lib/pdf-text";
 import { extractInvoiceData } from "@/services/aiAssistant";
+import { extractInvoiceFallback } from "@/services/pdfExtractor";
 import { getAppSettings } from "@/services/settings";
 import type { Invoice } from "@/types";
 import { useCallback, useState } from "react";
@@ -59,15 +60,28 @@ export function useUploadInvoicePdf() {
 
       let extracted: Parameters<typeof upload.mutateAsync>[0]["extracted"];
       if (pdfText) {
+        const fallback = extractInvoiceFallback(pdfText);
         setState({ phase: "uploading", progress: 0, fileName: file.name });
         try {
-          extracted = await extractInvoiceData(pdfText, await getAppSettings());
+          const ai =
+            (await extractInvoiceData(pdfText, await getAppSettings())) ??
+            fallback;
+          extracted = {
+            ...fallback,
+            ...ai,
+            vendor: ai.vendor || fallback.vendor,
+            invoiceNumber: ai.invoiceNumber || fallback.invoiceNumber,
+            currency: ai.currency ?? fallback.currency,
+            invoiceDate: ai.invoiceDate || fallback.invoiceDate,
+            total: ai.total || fallback.total,
+          };
         } catch (cause) {
           setWarning(
             cause instanceof Error
               ? cause.message
               : "Pearly could not read the invoice. Review it manually.",
           );
+          extracted = fallback;
         }
       } else {
         extracted = null;

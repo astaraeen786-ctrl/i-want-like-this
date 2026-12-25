@@ -28,6 +28,8 @@ import {
 
 export interface ExtractedInvoice {
   vendor: string;
+  invoiceNumber?: string;
+  currency?: Currency;
   invoiceDate: string;
   items: LineItem[];
   tax: bigint;
@@ -38,6 +40,7 @@ export interface ExtractedInvoice {
 type StoredInvoice = Omit<
   Invoice,
   | "invoiceNumber"
+  | "referenceNumber"
   | "currency"
   | "paymentStatus"
   | "hasReportedTotal"
@@ -48,6 +51,7 @@ type StoredInvoice = Omit<
     Pick<
       Invoice,
       | "invoiceNumber"
+      | "referenceNumber"
       | "currency"
       | "paymentStatus"
       | "hasReportedTotal"
@@ -181,6 +185,7 @@ function normalizeInvoice(invoice: StoredInvoice): Invoice {
   const normalized: Invoice = {
     ...invoice,
     invoiceNumber: invoice.invoiceNumber ?? "",
+    referenceNumber: invoice.referenceNumber ?? "",
     currency: validCurrency(invoice.currency)
       ? invoice.currency
       : LEGACY_CURRENCY,
@@ -268,7 +273,8 @@ export async function createLocalInvoice(
     const invoice: Invoice = {
       id: crypto.randomUUID(),
       invoiceNumber: `INV-${String(sequence + 1).padStart(3, "0")}`,
-      currency: LEGACY_CURRENCY,
+      referenceNumber: extracted?.invoiceNumber ?? "",
+      currency: extracted?.currency ?? LEGACY_CURRENCY,
       paymentStatus: "draft",
       vendor: extracted?.vendor ?? "",
       invoiceDate: extracted?.invoiceDate ?? "",
@@ -317,6 +323,23 @@ export async function listApprovedLocalInvoices(): Promise<ExportInvoice[]> {
       approved: true,
       status: "approved",
     }));
+}
+
+export async function listLocalInvoicesForExport(): Promise<ExportInvoice[]> {
+  const invoices = await loadLocalInvoiceRecords();
+  return invoices.map((invoice) => ({
+    id: invoice.id,
+    invoiceNumber: invoice.invoiceNumber,
+    currency: invoice.currency,
+    paymentStatus: invoice.paymentStatus,
+    vendor: invoice.vendor,
+    invoiceDate: invoice.invoiceDate,
+    tax: invoice.tax,
+    discount: invoice.discount,
+    total: invoice.total,
+    approved: invoice.approved,
+    status: getStatus(invoice),
+  }));
 }
 
 export async function getLocalInvoice(id: Id): Promise<Invoice | null> {

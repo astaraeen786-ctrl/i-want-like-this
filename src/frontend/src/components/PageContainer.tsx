@@ -34,7 +34,7 @@ export function SurfaceCard({
     <section
       data-ocid="page.card"
       className={cn(
-        "animate-bubble-pop rounded-bubble border border-border bg-card text-card-foreground shadow-bubble transition-smooth",
+        "animate-bubble-pop glass rounded-bubble text-card-foreground transition-smooth",
         className,
       )}
     >

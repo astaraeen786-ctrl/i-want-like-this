@@ -1,6 +1,7 @@
 import {
   approveLocalInvoice,
   createLocalInvoice,
+  deleteLocalInvoice,
   getLocalInvoice,
   listApprovedLocalInvoices,
   listLocalInvoices,
@@ -96,6 +97,17 @@ export function useMarkInvoicePaid() {
     onSuccess: (invoice) => {
       void queryClient.invalidateQueries({ queryKey: invoiceKeys.all });
       queryClient.setQueryData(invoiceKeys.detail(invoice.id), invoice);
+    },
+  });
+}
+
+export function useDeleteInvoice() {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, Id>({
+    mutationFn: deleteLocalInvoice,
+    onSuccess: (_result, id) => {
+      queryClient.removeQueries({ queryKey: invoiceKeys.detail(id) });
+      void queryClient.invalidateQueries({ queryKey: invoiceKeys.all });
     },
   });
 }

@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAppSettings, useSaveAppSettings } from "@/hooks/useSettings";
 import { isLocalEndpoint } from "@/services/aiAssistant";
+import { configuredAiEndpoint } from "@/services/settings";
 import type { AppSettings } from "@/types";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -18,10 +19,31 @@ export default function SettingsPage() {
     if (settingsQuery.data) setDraft(settingsQuery.data);
   }, [settingsQuery.data]);
 
-  const isRemote = draft ? !isLocalEndpoint(draft.ollamaEndpoint) : false;
+  const isRemote = draft
+    ? draft.aiProvider === "cloud" || !isLocalEndpoint(draft.ollamaEndpoint)
+    : false;
 
   const update = (patch: Partial<AppSettings>) => {
-    setDraft((current) => (current ? { ...current, ...patch } : current));
+    setDraft((current) => {
+      if (!current) return current;
+      const endpointChanged =
+        (patch.aiProvider !== undefined &&
+          patch.aiProvider !== current.aiProvider) ||
+        (patch.cloudProvider !== undefined &&
+          patch.cloudProvider !== current.cloudProvider) ||
+        (patch.ollamaEndpoint !== undefined &&
+          patch.ollamaEndpoint !== current.ollamaEndpoint);
+      return {
+        ...current,
+        ...patch,
+        ...(endpointChanged
+          ? {
+              allowRemoteInvoiceProcessing: false,
+              remoteInvoiceConsentEndpoint: null,
+            }
+          : {}),
+      };
+    });
     saveSettings.reset();
   };
 
@@ -39,8 +61,8 @@ export default function SettingsPage() {
               Settings
             </h1>
             <p className="text-sm text-muted-foreground">
-              Configure Pearly’s local AI. Preferences are encrypted in this
-              browser.
+              Choose local or cloud AI. Preferences and provider keys are
+              encrypted in this browser.
             </p>
           </header>
 
@@ -51,30 +73,138 @@ export default function SettingsPage() {
           ) : draft ? (
             <form onSubmit={submit} className="space-y-5">
               <div className="space-y-2">
-                <Label htmlFor="ollama-endpoint">AI endpoint</Label>
-                <Input
-                  id="ollama-endpoint"
-                  data-ocid="settings.endpoint_input"
-                  type="url"
-                  autoComplete="url"
-                  value={draft.ollamaEndpoint}
-                  onChange={(event) =>
-                    update({
-                      ollamaEndpoint: event.target.value,
-                      allowRemoteInvoiceProcessing: false,
-                      remoteInvoiceConsentEndpoint: null,
-                    })
-                  }
-                  className="rounded-xl"
-                  required
-                />
-                <p className="text-xs text-muted-foreground">
-                  Local default: http://localhost:11434/api/chat
-                </p>
+                <Label>AI provider</Label>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {[
+                    {
+                      value: "ollama" as const,
+                      label: "Local Ollama (Offline Desktop)",
+                    },
+                    {
+                      value: "cloud" as const,
+                      label: "Cloud API Key (Mobile / Anywhere)",
+                    },
+                  ].map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      data-ocid={`settings.provider.${option.value}`}
+                      aria-pressed={draft.aiProvider === option.value}
+                      onClick={() =>
+                        update({
+                          aiProvider: option.value,
+                          ...(option.value === "ollama"
+                            ? { ollamaModel: "qwen2.5:3b" }
+                            : {
+                                ollamaModel:
+                                  draft.cloudProvider === "groq"
+                                    ? "llama-3.1-8b-instant"
+                                    : "gemini-2.5-flash",
+                              }),
+                        })
+                      }
+                      className={`rounded-2xl border px-4 py-3 text-left text-sm font-medium transition-smooth ${
+                        draft.aiProvider === option.value
+                          ? "border-primary/40 bg-primary/10 text-primary"
+                          : "border-border bg-card/60 text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
+              {draft.aiProvider === "cloud" ? (
+                <>
+                  <div className="space-y-2">
+                    <Label>Cloud provider presets</Label>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant={
+                          draft.cloudProvider === "gemini"
+                            ? "default"
+                            : "outline"
+                        }
+                        data-ocid="settings.gemini_preset"
+                        onClick={() =>
+                          update({
+                            cloudProvider: "gemini",
+                            ollamaModel: "gemini-2.5-flash",
+                          })
+                        }
+                        className="rounded-full"
+                      >
+                        Google Gemini
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={
+                          draft.cloudProvider === "groq" ? "default" : "outline"
+                        }
+                        data-ocid="settings.groq_preset"
+                        onClick={() =>
+                          update({
+                            cloudProvider: "groq",
+                            ollamaModel: "llama-3.1-8b-instant",
+                          })
+                        }
+                        className="rounded-full"
+                      >
+                        Groq
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {configuredAiEndpoint(draft)}
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="cloud-api-key">Cloud API key</Label>
+                    <Input
+                      id="cloud-api-key"
+                      data-ocid="settings.cloud_api_key_input"
+                      type="password"
+                      autoComplete="new-password"
+                      value={draft.cloudApiKey}
+                      onChange={(event) =>
+                        update({ cloudApiKey: event.target.value })
+                      }
+                      className="rounded-xl"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      The key is encrypted in your local vault and is never
+                      stored in browser storage outside it.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="ollama-endpoint">Ollama endpoint</Label>
+                  <Input
+                    id="ollama-endpoint"
+                    data-ocid="settings.endpoint_input"
+                    type="url"
+                    autoComplete="url"
+                    value={draft.ollamaEndpoint}
+                    onChange={(event) =>
+                      update({ ollamaEndpoint: event.target.value })
+                    }
+                    className="rounded-xl"
+                    required
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Local default: http://localhost:11434/api/chat
+                  </p>
+                </div>
+              )}
+
               <div className="space-y-2">
-                <Label htmlFor="ollama-model">Model</Label>
+                <Label htmlFor="ollama-model">
+                  {draft.aiProvider === "cloud"
+                    ? "Cloud model"
+                    : "Ollama model"}
+                </Label>
                 <Input
                   id="ollama-model"
                   data-ocid="settings.model_input"
@@ -98,27 +228,34 @@ export default function SettingsPage() {
                       update({
                         allowRemoteInvoiceProcessing: allow,
                         remoteInvoiceConsentEndpoint: allow
-                          ? draft.ollamaEndpoint.trim().replace(/\/+$/, "")
+                          ? configuredAiEndpoint(draft)
                           : null,
                       });
                     }}
                     className="mt-0.5 size-4 accent-primary"
                   />
                   <span>
-                    I understand invoice text will be sent to this non-local
-                    endpoint for extraction.
+                    I understand invoice text and vault summaries will be sent
+                    to this non-local AI provider when I use AI features.
                   </span>
                 </label>
               )}
 
               <p className="rounded-2xl border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
                 Pearly stores your invoices only in this browser. AI requests go
-                to the endpoint above; use Ollama on this device to keep invoice
-                text local. Install the default model with{" "}
-                <code className="amount text-foreground">
-                  ollama pull qwen2.5:7b
-                </code>
-                .
+                to the selected provider; use Ollama on this device to keep
+                invoice text local.{" "}
+                {draft.aiProvider === "cloud"
+                  ? "The selected cloud provider receives text only after you enable the consent above. Your vault remains stored locally. "
+                  : "Install the default model with "}
+                {draft.aiProvider === "ollama" && (
+                  <>
+                    <code className="amount text-foreground">
+                      ollama pull qwen2.5:3b
+                    </code>
+                    .
+                  </>
+                )}
               </p>
 
               {saveSettings.isError && (

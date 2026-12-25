@@ -1,4 +1,10 @@
-import type { Currency, Invoice, InvoiceSharePayload, LineItem } from "@/types";
+import type {
+  ContactProfile,
+  Currency,
+  Invoice,
+  InvoiceSharePayload,
+  LineItem,
+} from "@/types";
 import { copyToArrayBuffer, decryptBytes, encryptBytes } from "./crypto";
 
 const SHARE_FORMAT = "pearly-invoice-share";
@@ -102,6 +108,33 @@ function validateSharePayload(value: unknown): InvoiceSharePayload {
     "invoiceNumber" in value && typeof value.invoiceNumber === "string"
       ? value.invoiceNumber
       : "Shared invoice";
+  const referenceNumber =
+    "referenceNumber" in value && typeof value.referenceNumber === "string"
+      ? value.referenceNumber
+      : undefined;
+  const paymentQrDataUrl =
+    "paymentQrDataUrl" in value &&
+    typeof value.paymentQrDataUrl === "string" &&
+    value.paymentQrDataUrl.length <= 48_000 &&
+    /^data:image\/(?:webp|jpeg);base64,/.test(value.paymentQrDataUrl)
+      ? value.paymentQrDataUrl
+      : undefined;
+  const ownerWhatsApp =
+    "ownerWhatsApp" in value &&
+    typeof value.ownerWhatsApp === "string" &&
+    value.ownerWhatsApp.length <= 40
+      ? value.ownerWhatsApp
+      : undefined;
+  if (
+    ("paymentQrDataUrl" in value &&
+      value.paymentQrDataUrl !== undefined &&
+      !paymentQrDataUrl) ||
+    ("ownerWhatsApp" in value &&
+      value.ownerWhatsApp !== undefined &&
+      !ownerWhatsApp)
+  ) {
+    throw new Error("This link contains invalid payment details.");
+  }
   const items = value.items.map((entry): LineItem => {
     if (
       entry === null ||
@@ -128,6 +161,9 @@ function validateSharePayload(value: unknown): InvoiceSharePayload {
     format: SHARE_FORMAT,
     version: SHARE_VERSION,
     invoiceNumber,
+    ...(referenceNumber ? { referenceNumber } : {}),
+    ...(paymentQrDataUrl ? { paymentQrDataUrl } : {}),
+    ...(ownerWhatsApp ? { ownerWhatsApp } : {}),
     currency,
     vendor: value.vendor,
     invoiceDate: value.invoiceDate,
@@ -144,11 +180,19 @@ function isCurrency(value: unknown): value is Currency {
 
 export async function createInvoiceShareLink(
   invoice: Invoice,
+  contact?: ContactProfile | null,
 ): Promise<string> {
   const payload: InvoiceSharePayload = {
     format: SHARE_FORMAT,
     version: SHARE_VERSION,
     invoiceNumber: invoice.invoiceNumber,
+    ...(invoice.referenceNumber
+      ? { referenceNumber: invoice.referenceNumber }
+      : {}),
+    ...(contact?.paymentQrDataUrl
+      ? { paymentQrDataUrl: contact.paymentQrDataUrl }
+      : {}),
+    ...(contact?.phone ? { ownerWhatsApp: contact.phone } : {}),
     currency: invoice.currency,
     vendor: invoice.vendor,
     invoiceDate: invoice.invoiceDate,
@@ -194,6 +238,9 @@ export async function readSharedInvoice(
   const rawKeyString = new URLSearchParams(hash.replace(/^#/, "")).get("key");
   if (!encodedPayload || !rawKeyString) {
     throw new Error("This invoice link is incomplete or damaged.");
+  }
+  if (encodedPayload.length > MAX_SHARE_PAYLOAD) {
+    throw new Error("This invoice link is too large to open.");
   }
   const packed = base64UrlToBytes(encodedPayload);
   const rawKey = base64UrlToBytes(rawKeyString);

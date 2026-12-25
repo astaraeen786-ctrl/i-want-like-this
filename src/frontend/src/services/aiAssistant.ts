@@ -1,15 +1,27 @@
-import { parseCents } from "@/lib/money";
-import type { AppSettings, Conversation, Message, MessageRole } from "@/types";
+import { formatCents } from "@/lib/money";
+import type {
+  AppSettings,
+  Conversation,
+  InvoiceSummary,
+  Message,
+  MessageRole,
+} from "@/types";
 import type { ExtractedInvoice } from "./localInvoices";
+import { configuredAiEndpoint } from "./settings";
 
 const SYSTEM_PROMPT =
-  "You are Pearly, a helpful small-business assistant. Reply clearly and briefly in the language the user used. Return only JSON with one string field named response.";
+  "You are Pearly, a helpful small-business assistant. Reply clearly and briefly in the language the user used. Use the provided live invoice summary as the source of truth for invoice questions. Return only JSON with one string field named response.";
 
 const EXTRACTION_PROMPT =
-  "Understand invoice text and commands in English, Hindi, Nepali, or Maithili. Extract invoice details and return only JSON with vendor (string), invoiceDate (YYYY-MM-DD string), items (array of description, integer quantity, unitPrice, amount), tax (decimal currency amount), discount (decimal currency amount), and total (decimal currency amount). Use empty strings, zero values, or an empty array for missing fields. Set each item amount to quantity multiplied by unitPrice. Do not invent details.";
+  "Extract invoice details from the supplied text and return only one JSON object with exactly these fields: vendor (string), invoiceNumber (string), invoiceDate (YYYY-MM-DD string), currency (NPR, INR, or USD), items (array of objects with description (string), quantity (integer), and unitPrice (integer cents)), discount (integer cents), tax (integer cents), and printedTotal (integer cents). Convert decimal amounts into integer cents. Use empty strings, zero values, or an empty array when a field is not present. Do not infer, calculate, or invent a printed total.";
 
 export const OLLAMA_UNAVAILABLE_MESSAGE =
   "Pearly’s local AI is unavailable. Start Ollama and make sure the selected model is installed; you can still review invoices manually.";
+
+export const CLOUD_AI_UNAVAILABLE_MESSAGE =
+  "Add a cloud API key in Settings to use Pearly AI on this device.";
+export const CLOUD_AI_CONSENT_MESSAGE =
+  "Enable remote invoice processing in Settings before sending vault data to this cloud provider.";
 
 export class OllamaUnavailableError extends Error {
   constructor() {
@@ -21,7 +33,7 @@ export class OllamaUnavailableError extends Error {
 export class RemoteInvoiceConsentRequiredError extends Error {
   constructor() {
     super(
-      "Invoice text was not sent. Enable remote invoice processing in Assistant settings to use a non-local AI endpoint.",
+      "Invoice text was not sent. Enable remote AI consent in Settings before using a non-local endpoint.",
     );
     this.name = "RemoteInvoiceConsentRequiredError";
   }
@@ -55,6 +67,60 @@ async function requestJson(
   messages: OllamaMessage[],
   settings: AppSettings,
 ): Promise<string> {
+  if (settings.aiProvider === "cloud") {
+    if (!settings.cloudApiKey.trim()) {
+      throw new Error(CLOUD_AI_UNAVAILABLE_MESSAGE);
+    }
+    const isGemini = settings.cloudProvider === "gemini";
+    const endpoint = isGemini
+      ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+      : "https://api.groq.com/openai/v1/chat/completions";
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 90_000);
+    let response: Response;
+    try {
+      response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${settings.cloudApiKey}`,
+        },
+        body: JSON.stringify({
+          model: settings.ollamaModel,
+          messages,
+          response_format: { type: "json_object" },
+        }),
+        signal: controller.signal,
+      });
+    } catch {
+      window.clearTimeout(timeout);
+      if (controller.signal.aborted) {
+        throw new Error("The selected AI provider took too long to respond.");
+      }
+      throw new Error("Could not connect to the selected cloud AI provider.");
+    }
+    window.clearTimeout(timeout);
+    let result: {
+      choices?: Array<{ message?: { content?: string } }>;
+      error?: { message?: string } | string;
+    };
+    try {
+      result = (await response.json()) as typeof result;
+    } catch {
+      throw new Error("The AI endpoint returned an invalid response.");
+    }
+    if (!response.ok) {
+      const message =
+        typeof result.error === "string" ? result.error : result.error?.message;
+      throw new Error(
+        message || `The AI endpoint returned status ${response.status}.`,
+      );
+    }
+    const content = result.choices?.[0]?.message?.content;
+    if (!content) throw new Error("The AI endpoint returned an empty reply.");
+    return content;
+  }
+
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 90_000);
   try {
@@ -126,9 +192,39 @@ export async function askAssistant(
   content: string,
   history: Message[],
   settings: AppSettings,
+  invoices: InvoiceSummary[] = [],
+  replyLanguage?: string,
 ): Promise<string> {
+  const endpoint = configuredAiEndpoint(settings);
+  if (
+    !isLocalEndpoint(endpoint) &&
+    (!settings.allowRemoteInvoiceProcessing ||
+      settings.remoteInvoiceConsentEndpoint !== endpoint)
+  ) {
+    throw new Error(CLOUD_AI_CONSENT_MESSAGE);
+  }
+  const invoiceSummary = JSON.stringify(
+    invoices.map((invoice) => ({
+      invoiceNumber: invoice.invoiceNumber,
+      vendor: invoice.vendor || "Unknown vendor",
+      date: invoice.invoiceDate || null,
+      approvalStatus: invoice.status,
+      paymentStatus: invoice.paymentStatus,
+      currency: invoice.currency,
+      formattedTotal: formatCents(invoice.total, invoice.currency),
+    })),
+  );
+  const languageInstruction =
+    replyLanguage === "Maithili"
+      ? "Reply in Maithili."
+      : replyLanguage
+        ? `Reply in ${replyLanguage}.`
+        : "";
   const messages: OllamaMessage[] = [
-    { role: "system", content: SYSTEM_PROMPT },
+    {
+      role: "system",
+      content: `${SYSTEM_PROMPT}\n${languageInstruction}\nLive decrypted vault invoices (JSON array):\n${invoiceSummary}`,
+    },
     ...history.slice(-16).map(({ role, content: message }) => ({
       role,
       content: message,
@@ -144,14 +240,13 @@ export async function askAssistant(
 }
 
 function amountToCents(value: unknown, fieldName: string): bigint {
-  if (typeof value !== "number" && typeof value !== "string") {
+  if (
+    (typeof value !== "number" && typeof value !== "string") ||
+    !/^\d+$/.test(String(value))
+  ) {
     throw new Error(`The AI returned an invalid ${fieldName} amount.`);
   }
-  const cents = parseCents(String(value));
-  if (cents === null) {
-    throw new Error(`The AI returned an invalid ${fieldName} amount.`);
-  }
-  return cents;
+  return BigInt(value);
 }
 
 function parseQuantity(value: unknown): bigint {
@@ -159,7 +254,7 @@ function parseQuantity(value: unknown): bigint {
     (typeof value !== "number" && typeof value !== "string") ||
     !/^\d+$/.test(String(value))
   ) {
-    return 0n;
+    throw new Error("The AI returned an invalid invoice item quantity.");
   }
   return BigInt(value);
 }
@@ -170,10 +265,9 @@ export async function extractInvoiceData(
 ): Promise<ExtractedInvoice | null> {
   if (!text.trim()) return null;
   if (
-    !isLocalEndpoint(settings.ollamaEndpoint) &&
+    !isLocalEndpoint(configuredAiEndpoint(settings)) &&
     (!settings.allowRemoteInvoiceProcessing ||
-      settings.remoteInvoiceConsentEndpoint !==
-        settings.ollamaEndpoint.trim().replace(/\/+$/, ""))
+      settings.remoteInvoiceConsentEndpoint !== configuredAiEndpoint(settings))
   ) {
     throw new RemoteInvoiceConsentRequiredError();
   }
@@ -211,13 +305,20 @@ export async function extractInvoiceData(
       amount: quantity * unitPrice,
     };
   });
+  const currency = data.currency;
   return {
     vendor: typeof data.vendor === "string" ? data.vendor : "",
+    invoiceNumber:
+      typeof data.invoiceNumber === "string" ? data.invoiceNumber : "",
+    currency:
+      currency === "NPR" || currency === "INR" || currency === "USD"
+        ? currency
+        : undefined,
     invoiceDate: typeof data.invoiceDate === "string" ? data.invoiceDate : "",
     items,
     tax: amountToCents(data.tax ?? 0, "tax"),
     discount: amountToCents(data.discount ?? 0, "discount"),
-    total: amountToCents(data.total ?? 0, "total"),
+    total: amountToCents(data.printedTotal ?? data.total ?? 0, "printed total"),
   };
 }
 

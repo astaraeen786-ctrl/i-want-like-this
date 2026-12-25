@@ -4,7 +4,7 @@ import { formatInvoiceDate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import { readSharedInvoice } from "@/services/sharing";
 import type { InvoiceSharePayload } from "@/types";
-import { AlertCircle, Download } from "lucide-react";
+import { AlertCircle, Download, MessageCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
 export default function SharedInvoicePage() {
@@ -64,6 +64,11 @@ export default function SharedInvoicePage() {
   }
 
   const subtotal = invoice.items.reduce((sum, item) => sum + item.amount, 0n);
+  const whatsappNumber = invoice.ownerWhatsApp?.replace(/\D/g, "") ?? "";
+  const whatsappMessage = `I have paid invoice ${invoice.invoiceNumber} for ${formatCents(invoice.total, invoice.currency)}.`;
+  const whatsappUrl = whatsappNumber
+    ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappMessage)}`
+    : null;
 
   return (
     <PageContainer>
@@ -163,6 +168,39 @@ export default function SharedInvoicePage() {
             </dl>
           </div>
         </SurfaceCard>
+        {(invoice.paymentQrDataUrl || whatsappUrl) && (
+          <SurfaceCard className="mt-5 flex flex-col items-center gap-4 p-6 text-center sm:flex-row sm:justify-between sm:text-left">
+            {invoice.paymentQrDataUrl && (
+              <div className="flex items-center gap-4">
+                <img
+                  src={invoice.paymentQrDataUrl}
+                  alt="Invoice owner’s payment QR code"
+                  className="size-28 rounded-xl border border-border bg-white object-contain p-2"
+                />
+                <div>
+                  <h2 className="font-display text-lg font-semibold">
+                    Scan to pay
+                  </h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Use your payment app to scan this code.
+                  </p>
+                </div>
+              </div>
+            )}
+            {whatsappUrl && (
+              <Button
+                asChild
+                data-ocid="share.whatsapp_paid_button"
+                className="rounded-full bg-primary-gradient text-primary-foreground shadow-subtle press print:hidden"
+              >
+                <a href={whatsappUrl} target="_blank" rel="noreferrer">
+                  <MessageCircle className="size-4" aria-hidden="true" />I Have
+                  Paid — Notify on WhatsApp
+                </a>
+              </Button>
+            )}
+          </SurfaceCard>
+        )}
         <p className="mt-4 text-center text-xs text-muted-foreground print:hidden">
           This read-only invoice is encrypted in the link. Only people with the
           complete link can view it.

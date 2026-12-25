@@ -30,6 +30,7 @@ export interface LineItem {
 export interface Invoice {
   id: Id;
   invoiceNumber: string;
+  referenceNumber: string;
   currency: Currency;
   paymentStatus: PaymentStatus;
   vendor: string;
@@ -119,10 +120,17 @@ export interface AssistantTurn {
 export interface ContactProfile {
   phone: string;
   email: string;
+  paymentQrDataUrl: string;
   updatedAt: Timestamp;
 }
 
+export type AiProvider = "ollama" | "cloud";
+export type CloudProvider = "gemini" | "groq";
+
 export interface AppSettings {
+  aiProvider: AiProvider;
+  cloudProvider: CloudProvider;
+  cloudApiKey: string;
   ollamaEndpoint: string;
   ollamaModel: string;
   allowRemoteInvoiceProcessing: boolean;
@@ -145,6 +153,9 @@ export interface InvoiceSharePayload {
   format: "pearly-invoice-share";
   version: 1;
   invoiceNumber: string;
+  referenceNumber?: string;
+  paymentQrDataUrl?: string;
+  ownerWhatsApp?: string;
   currency: Currency;
   vendor: string;
   invoiceDate: string;

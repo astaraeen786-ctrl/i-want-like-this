@@ -1,17 +1,30 @@
 import { PageContainer, SurfaceCard } from "@/components/PageContainer";
 import { PaymentStatusBadge } from "@/components/PaymentStatusBadge";
 import { StatusBadge } from "@/components/StatusBadge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   useApproveInvoice,
+  useDeleteInvoice,
   useInvoice,
   useUpdateInvoice,
 } from "@/hooks/useQueries";
 import { formatInvoiceDate, isValidIsoDate } from "@/lib/dates";
 import { centsToInput, formatCents, parseCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { getLocalContact } from "@/services/localContacts";
 import { createInvoiceShareLink } from "@/services/sharing";
 import {
   CURRENCY_CODES,
@@ -21,8 +34,7 @@ import {
   InvoiceStatus,
   type LineItem,
 } from "@/types";
-import { useParams } from "@tanstack/react-router";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Check, Copy, Plus, Share2, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -217,6 +229,8 @@ export default function InvoiceReviewPage() {
   const invoiceQuery = useInvoice(id);
   const updateInvoice = useUpdateInvoice();
   const approveInvoice = useApproveInvoice();
+  const deleteInvoice = useDeleteInvoice();
+  const navigate = useNavigate();
 
   const invoice = invoiceQuery.data;
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -405,7 +419,9 @@ export default function InvoiceReviewPage() {
     setShareError(null);
     setShareCopied(false);
     try {
-      setShareLink(await createInvoiceShareLink(currentInvoice));
+      setShareLink(
+        await createInvoiceShareLink(currentInvoice, await getLocalContact()),
+      );
     } catch (error) {
       setShareError(
         error instanceof Error
@@ -448,6 +464,11 @@ export default function InvoiceReviewPage() {
             className="mt-1.5 truncate text-sm text-muted-foreground"
           >
             <span className="amount mr-2">{currentInvoice.invoiceNumber}</span>
+            {currentInvoice.referenceNumber && (
+              <span className="mr-2">
+                · Source invoice {currentInvoice.referenceNumber}
+              </span>
+            )}
             {currentInvoice.vendor || "Untitled vendor"}
             {currentInvoice.invoiceDate && (
               <span className="text-muted-foreground/70">
@@ -460,6 +481,45 @@ export default function InvoiceReviewPage() {
         <div className="flex flex-wrap gap-2">
           <StatusBadge status={status} />
           <PaymentStatusBadge status={currentInvoice.paymentStatus} />
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                data-ocid="review.delete_button"
+                className="rounded-full border-destructive/30 text-destructive hover:bg-destructive/10"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                Delete invoice
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete this invoice?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This permanently removes the invoice and its encrypted PDF
+                  from this browser’s vault.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="rounded-full">
+                  Cancel
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  data-ocid="review.confirm_delete_button"
+                  disabled={deleteInvoice.isPending}
+                  onClick={() =>
+                    deleteInvoice.mutate(currentInvoice.id, {
+                      onSuccess: () => void navigate({ to: "/" }),
+                    })
+                  }
+                  className="rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {deleteInvoice.isPending ? "Deleting…" : "Delete invoice"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </header>
 
@@ -813,6 +873,11 @@ export default function InvoiceReviewPage() {
                   className="font-medium text-destructive"
                 >
                   {approveError}
+                </p>
+              )}
+              {deleteInvoice.isError && (
+                <p role="alert" className="font-medium text-destructive">
+                  {deleteInvoice.error.message}
                 </p>
               )}
               {paid && (
