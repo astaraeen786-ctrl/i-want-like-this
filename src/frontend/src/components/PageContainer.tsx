@@ -22,7 +22,7 @@ export function PageContainer({
   );
 }
 
-/** Plump white bubble surface: rounded, hairline border, layered plum-tinted shadow. */
+/** Plump glass bubble surface with a luminous hairline and blue-tinted shadow. */
 export function SurfaceCard({
   children,
   className,

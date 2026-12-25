@@ -90,13 +90,13 @@ export default {
       boxShadow: {
         xs: "0 1px 2px 0 rgba(0,0,0,0.05)",
         subtle:
-          "0 1px 2px 0 oklch(0.235 0.012 330 / 0.04), 0 2px 6px -1px oklch(0.235 0.012 330 / 0.05)",
+          "0 1px 2px 0 oklch(0.22 0.055 258 / 0.04), 0 2px 6px -1px oklch(0.22 0.055 258 / 0.05)",
         elevated:
-          "0 8px 24px -6px oklch(0.235 0.012 330 / 0.1), 0 3px 8px -3px oklch(0.235 0.012 330 / 0.06)",
+          "0 8px 24px -6px oklch(0.22 0.055 258 / 0.1), 0 3px 8px -3px oklch(0.22 0.055 258 / 0.06)",
         bubble:
-          "0 1px 1px 0 oklch(0.235 0.012 330 / 0.03), 0 6px 16px -4px oklch(0.235 0.012 330 / 0.07), 0 16px 40px -12px oklch(0.42 0.1 335 / 0.08)",
-        lift: "0 10px 28px -6px oklch(0.235 0.012 330 / 0.12), 0 4px 10px -4px oklch(0.42 0.1 335 / 0.1)",
-        glow: "0 0 0 1px oklch(0.42 0.1 335 / 0.06), 0 8px 32px -8px oklch(0.42 0.1 335 / 0.22)",
+          "0 1px 1px 0 oklch(0.22 0.055 258 / 0.03), 0 6px 16px -4px oklch(0.22 0.055 258 / 0.07), 0 16px 40px -12px oklch(0.48 0.19 262 / 0.08)",
+        lift: "0 10px 28px -6px oklch(0.22 0.055 258 / 0.12), 0 4px 10px -4px oklch(0.48 0.19 262 / 0.1)",
+        glow: "0 0 0 1px oklch(0.48 0.19 262 / 0.06), 0 8px 32px -8px oklch(0.48 0.19 262 / 0.22)",
       },
       keyframes: {
         "accordion-down": {

@@ -19,6 +19,7 @@ import {
   useApproveInvoice,
   useDeleteInvoice,
   useInvoice,
+  useInvoices,
   useUpdateInvoice,
 } from "@/hooks/useQueries";
 import { formatInvoiceDate, isValidIsoDate } from "@/lib/dates";
@@ -227,6 +228,7 @@ export default function InvoiceReviewPage() {
     rawId !== undefined && /^[\da-f-]{36}$/i.test(rawId) ? rawId : undefined;
 
   const invoiceQuery = useInvoice(id);
+  const allInvoicesQuery = useInvoices();
   const updateInvoice = useUpdateInvoice();
   const approveInvoice = useApproveInvoice();
   const deleteInvoice = useDeleteInvoice();
@@ -239,6 +241,7 @@ export default function InvoiceReviewPage() {
   const [shareError, setShareError] = useState<string | null>(null);
   const [sharePending, setSharePending] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [duplicateAcknowledged, setDuplicateAcknowledged] = useState(false);
   const saveInFlightRef = useRef(false);
   const approveInFlightRef = useRef(false);
 
@@ -280,7 +283,8 @@ export default function InvoiceReviewPage() {
     invoice?.hasReportedTotal === true
       ? invoice.reportedTotal
       : reportedTotalCents;
-  const checkPassed = expectedTotal !== null && totalCents === expectedTotal;
+  const checkPassed =
+    expectedTotal !== null && calculatedTotal === expectedTotal;
 
   const canSave =
     draft !== null &&
@@ -303,6 +307,27 @@ export default function InvoiceReviewPage() {
   if (!invoice || !draft) return <LoadingState />;
 
   const currentInvoice = invoice;
+  const duplicateScanReady =
+    allInvoicesQuery.data !== undefined && !allInvoicesQuery.isError;
+  const duplicates = (allInvoicesQuery.data ?? []).filter((candidate) => {
+    if (candidate.id === currentInvoice.id) return false;
+    const sameReference =
+      currentInvoice.referenceNumber.trim() !== "" &&
+      candidate.referenceNumber.trim().toLocaleLowerCase() ===
+        currentInvoice.referenceNumber.trim().toLocaleLowerCase();
+    const sameVendorDateTotal =
+      draft.vendor.trim() !== "" &&
+      candidate.vendor.trim().toLocaleLowerCase() ===
+        draft.vendor.trim().toLocaleLowerCase() &&
+      candidate.invoiceDate === draft.invoiceDate &&
+      candidate.currency === draft.currency &&
+      candidate.total === totalCents;
+    return sameReference || sameVendorDateTotal;
+  });
+  const hasUnusualTax =
+    taxCents < 0n ||
+    (subtotal === 0n && taxCents > 0n) ||
+    (subtotal > 0n && taxCents * 100n > subtotal * 30n);
   const approved = currentInvoice.approved;
   const paid = currentInvoice.paymentStatus === "paid";
   const status: InvoiceStatus = approved
@@ -317,6 +342,7 @@ export default function InvoiceReviewPage() {
     setSavedNotice(false);
     setShareLink("");
     setShareCopied(false);
+    setDuplicateAcknowledged(false);
   }
 
   function patchItem(key: string, patch: Partial<ItemDraft>) {
@@ -333,6 +359,7 @@ export default function InvoiceReviewPage() {
     setSavedNotice(false);
     setShareLink("");
     setShareCopied(false);
+    setDuplicateAcknowledged(false);
   }
 
   function addItem() {
@@ -355,6 +382,7 @@ export default function InvoiceReviewPage() {
     setSavedNotice(false);
     setShareLink("");
     setShareCopied(false);
+    setDuplicateAcknowledged(false);
   }
 
   function removeItem(key: string) {
@@ -366,6 +394,7 @@ export default function InvoiceReviewPage() {
     setSavedNotice(false);
     setShareLink("");
     setShareCopied(false);
+    setDuplicateAcknowledged(false);
   }
 
   function handleSave() {
@@ -401,7 +430,12 @@ export default function InvoiceReviewPage() {
   }
 
   function handleApprove() {
-    if (approveInFlightRef.current) return;
+    if (
+      approveInFlightRef.current ||
+      !duplicateScanReady ||
+      (duplicates.length > 0 && !duplicateAcknowledged)
+    )
+      return;
     approveInFlightRef.current = true;
     approveInvoice.mutate(currentInvoice.id, {
       onSettled: () => {
@@ -444,6 +478,8 @@ export default function InvoiceReviewPage() {
       !reportedTotalValid ||
       !itemsValid ||
       paid ||
+      !duplicateScanReady ||
+      (duplicates.length > 0 && !duplicateAcknowledged) ||
       sharePending
     ) {
       return;
@@ -968,6 +1004,8 @@ export default function InvoiceReviewPage() {
                   approved ||
                   currentInvoice.needsReview ||
                   !draftIsSaved ||
+                  !duplicateScanReady ||
+                  (duplicates.length > 0 && !duplicateAcknowledged) ||
                   approveInvoice.isPending
                 }
                 className="press rounded-full bg-primary-gradient text-primary-foreground shadow-subtle transition-smooth hover:shadow-lift"
@@ -1041,6 +1079,81 @@ export default function InvoiceReviewPage() {
               ? "Totals check passed."
               : "Numbers do not add up — check the fields below."}
           </div>
+          {!checkPassed && expectedTotal !== null && (
+            <p
+              role="alert"
+              data-ocid="review.audit_discrepancy"
+              className="mt-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm text-warning-foreground"
+            >
+              {calculatedTotal > expectedTotal
+                ? `Line items, tax and discount exceed the printed total by ${formatCents(calculatedTotal - expectedTotal, draft.currency)}.`
+                : `The printed total exceeds the calculated amount by ${formatCents(expectedTotal - calculatedTotal, draft.currency)}.`}
+            </p>
+          )}
+          {hasUnusualTax && (
+            <output
+              data-ocid="review.unusual_tax_warning"
+              className="mt-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm text-warning-foreground"
+            >
+              Tax looks unusually high. Verify the tax line before approval.
+            </output>
+          )}
+          {duplicates.length > 0 && (
+            <div
+              role="alert"
+              data-ocid="review.duplicate_warning"
+              className="mt-2 space-y-3 rounded-xl border border-destructive/35 bg-destructive/5 px-3.5 py-3 text-sm text-foreground"
+            >
+              <p className="font-medium">
+                Possible duplicate invoice — check before approving or paying.
+              </p>
+              <ul className="list-inside list-disc text-muted-foreground">
+                {duplicates.map((duplicate) => (
+                  <li key={duplicate.id}>
+                    {duplicate.referenceNumber || duplicate.invoiceNumber} ·{" "}
+                    {duplicate.vendor || "Unknown vendor"} ·{" "}
+                    {formatCents(duplicate.total, duplicate.currency)}
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-start gap-2 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  checked={duplicateAcknowledged}
+                  onChange={(event) =>
+                    setDuplicateAcknowledged(event.target.checked)
+                  }
+                  className="mt-1 accent-primary"
+                />
+                I checked this potential duplicate and want to continue.
+              </label>
+            </div>
+          )}
+          {allInvoicesQuery.isLoading && (
+            <output
+              className="mt-2 block text-xs text-muted-foreground"
+              aria-live="polite"
+            >
+              Checking your vault for possible duplicates…
+            </output>
+          )}
+          {allInvoicesQuery.isError && (
+            <p
+              role="alert"
+              data-ocid="review.duplicate_check_error"
+              className="mt-2 rounded-xl border border-destructive/35 bg-destructive/5 px-3.5 py-3 text-sm text-destructive"
+            >
+              Pearly could not check for duplicate invoices. Retry before
+              approving.{" "}
+              <button
+                type="button"
+                onClick={() => void allInvoicesQuery.refetch()}
+                className="font-semibold underline underline-offset-2"
+              >
+                Retry check
+              </button>
+            </p>
+          )}
 
           <div className="mt-5 border-t border-border pt-5">
             <Button
@@ -1057,7 +1170,9 @@ export default function InvoiceReviewPage() {
                 !discountValid ||
                 !reportedTotalValid ||
                 !itemsValid ||
-                paid
+                paid ||
+                !duplicateScanReady ||
+                (duplicates.length > 0 && !duplicateAcknowledged)
               }
               onClick={() => void handleApproveAndShare()}
               className="mb-3 w-full rounded-full bg-primary-gradient text-primary-foreground shadow-subtle hover:shadow-lift press"

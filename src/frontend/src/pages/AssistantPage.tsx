@@ -28,6 +28,34 @@ import type { Id, InvoiceSummary } from "@/types";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 
+type SessionLanguage = "English" | "Hindi" | "Nepali" | "Maithili";
+
+function requestedLanguage(text: string): SessionLanguage | null {
+  const phrase = text.toLocaleLowerCase();
+  if (/\b(?:hindi\s+me|say\s+in\s+hindi)\b/.test(phrase)) return "Hindi";
+  if (/\b(?:nepali\s+ma|say\s+in\s+nepali)\b/.test(phrase)) return "Nepali";
+  if (/\b(?:maithili\s+me|say\s+in\s+maithili)\b/.test(phrase))
+    return "Maithili";
+  if (/\benglish\b/.test(phrase)) return "English";
+  return null;
+}
+
+function voiceCodeFor(language: SessionLanguage): string {
+  return {
+    English: "en-US",
+    Hindi: "hi-IN",
+    Nepali: "ne-NP",
+    Maithili: "mai-IN",
+  }[language];
+}
+
+function languageForVoiceCode(code: string): SessionLanguage {
+  if (code === "hi-IN") return "Hindi";
+  if (code === "ne-NP") return "Nepali";
+  if (code === "mai-IN") return "Maithili";
+  return "English";
+}
+
 export default function AssistantPage() {
   const conversationsQuery = useConversations();
   const [activeId, setActiveId] = useState<Id | undefined>(undefined);
@@ -40,6 +68,9 @@ export default function AssistantPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [language, setLanguage] = useState("en-US");
+  const [sessionLanguage, setSessionLanguage] = useState<
+    SessionLanguage | undefined
+  >();
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const lastSentRef = useRef<string | null>(null);
 
@@ -57,6 +88,22 @@ export default function AssistantPage() {
     async (text: string, replyLanguage?: string) => {
       const content = text.trim();
       if (!content) return;
+      const detectedLanguage = requestedLanguage(content);
+      const languageForReply =
+        detectedLanguage ?? replyLanguage ?? sessionLanguage;
+      if (detectedLanguage) {
+        setSessionLanguage(detectedLanguage);
+        setLanguage(voiceCodeFor(detectedLanguage));
+      } else if (replyLanguage) {
+        const voiceLanguage =
+          replyLanguage === "English" ||
+          replyLanguage === "Hindi" ||
+          replyLanguage === "Nepali" ||
+          replyLanguage === "Maithili"
+            ? replyLanguage
+            : undefined;
+        if (voiceLanguage) setSessionLanguage(voiceLanguage);
+      }
       setErrorMessage(null);
       lastSentRef.current = content;
       try {
@@ -69,7 +116,7 @@ export default function AssistantPage() {
         await sendMessage.mutateAsync({
           conversationId,
           content,
-          replyLanguage,
+          replyLanguage: languageForReply,
         });
       } catch (error) {
         setErrorMessage(
@@ -79,7 +126,7 @@ export default function AssistantPage() {
         );
       }
     },
-    [activeId, createConversation, sendMessage],
+    [activeId, createConversation, sendMessage, sessionLanguage],
   );
 
   const runRequestedAction = useCallback((request: string) => {
@@ -171,6 +218,7 @@ export default function AssistantPage() {
 
   const handleNewChat = useCallback(() => {
     setActiveId(undefined);
+    setSessionLanguage(undefined);
     setErrorMessage(null);
     setActionNotice(null);
     setDraft("");
@@ -331,7 +379,10 @@ export default function AssistantPage() {
               voiceControls={
                 <VoiceControls
                   language={language}
-                  onLanguageChange={setLanguage}
+                  onLanguageChange={(code) => {
+                    setLanguage(code);
+                    setSessionLanguage(languageForVoiceCode(code));
+                  }}
                   onTranscript={handleTranscript}
                   latestReply={latestReply}
                 />

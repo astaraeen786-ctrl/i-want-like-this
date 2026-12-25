@@ -1,4 +1,5 @@
 import { formatCents } from "@/lib/money";
+import { sanitizePdfText } from "@/lib/pdf-text";
 import type {
   AppSettings,
   Conversation,
@@ -10,7 +11,7 @@ import type { ExtractedInvoice } from "./localInvoices";
 import { configuredAiEndpoint } from "./settings";
 
 const SYSTEM_PROMPT =
-  "You are Pearly, a helpful small-business assistant. Reply clearly and briefly in the language the user used. Use the provided live invoice summary as the source of truth for invoice questions. Return only JSON with one string field named response.";
+  "You are Pearly, a warm, articulate personal manager for a small business. Reply clearly and naturally in the requested language, keeping casual greetings brief and human. Do not volunteer account totals, invoice lists, or financial details unless the user asks for them. When asked, use the provided live invoice summary as the source of truth, keep currencies separate, and proactively mention relevant duplicate charges, math mismatches, or unpaid invoices. Return only JSON with one string field named response.";
 
 const EXTRACTION_PROMPT =
   "Extract invoice details from the supplied text and return only one JSON object with exactly these fields: vendor (string), invoiceNumber (string), invoiceDate (YYYY-MM-DD string), currency (NPR, INR, or USD), items (array of objects with description (string), quantity (integer), and unitPrice (integer cents)), discount (integer cents), tax (integer cents), and printedTotal (integer cents). Convert decimal amounts into integer cents. Use empty strings, zero values, or an empty array when a field is not present. Do not infer, calculate, or invent a printed total.";
@@ -213,6 +214,17 @@ export async function askAssistant(
       paymentStatus: invoice.paymentStatus,
       currency: invoice.currency,
       formattedTotal: formatCents(invoice.total, invoice.currency),
+      referenceNumber: invoice.referenceNumber || null,
+      mathMismatch:
+        invoice.financialDiscrepancy !== null &&
+        invoice.financialDiscrepancy !== undefined &&
+        invoice.financialDiscrepancy !== 0n,
+      formattedDiscrepancy:
+        invoice.financialDiscrepancy === null ||
+        invoice.financialDiscrepancy === undefined ||
+        invoice.financialDiscrepancy === 0n
+          ? null
+          : formatCents(invoice.financialDiscrepancy, invoice.currency),
     })),
   );
   const languageInstruction =
@@ -296,7 +308,10 @@ export async function extractInvoiceData(
     const quantity = parseQuantity(item.quantity);
     const unitPrice = amountToCents(item.unitPrice ?? 0, "unit price");
     return {
-      description: typeof item.description === "string" ? item.description : "",
+      description:
+        typeof item.description === "string"
+          ? sanitizePdfText(item.description)
+          : "",
       quantity,
       unitPrice,
       amount: quantity * unitPrice,
@@ -304,14 +319,19 @@ export async function extractInvoiceData(
   });
   const currency = data.currency;
   return {
-    vendor: typeof data.vendor === "string" ? data.vendor : "",
+    vendor: typeof data.vendor === "string" ? sanitizePdfText(data.vendor) : "",
     invoiceNumber:
-      typeof data.invoiceNumber === "string" ? data.invoiceNumber : "",
+      typeof data.invoiceNumber === "string"
+        ? sanitizePdfText(data.invoiceNumber)
+        : "",
     currency:
       currency === "NPR" || currency === "INR" || currency === "USD"
         ? currency
         : undefined,
-    invoiceDate: typeof data.invoiceDate === "string" ? data.invoiceDate : "",
+    invoiceDate:
+      typeof data.invoiceDate === "string"
+        ? sanitizePdfText(data.invoiceDate)
+        : "",
     items,
     tax: amountToCents(data.tax ?? 0, "tax"),
     discount: amountToCents(data.discount ?? 0, "discount"),

@@ -13,6 +13,24 @@
 
 const decoder = new TextDecoder("latin1");
 
+export function sanitizePdfText(text: string): string {
+  const withoutMarkup = text
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<[^>]*>/g, " ");
+  return Array.from(withoutMarkup)
+    .filter((character) => {
+      const code = character.charCodeAt(0);
+      return (
+        code >= 32 ||
+        character === "\n" ||
+        character === "\r" ||
+        character === "\t"
+      );
+    })
+    .join("")
+    .trim();
+}
+
 /** Inflate a raw deflate stream; returns null when the browser cannot decode it. */
 async function inflate(bytes: Uint8Array): Promise<Uint8Array | null> {
   if (typeof DecompressionStream === "undefined") return null;
@@ -118,9 +136,11 @@ export async function extractPdfText(file: File): Promise<string> {
     }
   }
 
-  return chunks
-    .join("\n")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  return sanitizePdfText(
+    chunks
+      .join("\n")
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim(),
+  );
 }

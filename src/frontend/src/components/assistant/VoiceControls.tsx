@@ -230,7 +230,11 @@ export function VoiceControls({
             aria-hidden="true"
             className={`size-2 rounded-full ${liveMode ? "bg-primary listening-pulse" : "bg-muted-foreground"}`}
           />
-          Live Voice Mode {liveMode ? "On" : "Off"}
+          <span
+            aria-hidden="true"
+            className={`voice-orb size-5 ${liveMode ? "voice-orb-active" : ""}`}
+          />
+          {liveMode ? "Voice active" : "Open voice orb"}
         </button>
 
         <button
@@ -282,6 +286,39 @@ export function VoiceControls({
           {readLabel}
         </button>
       </div>
+
+      {liveMode && (
+        <div
+          data-ocid="assistant.voice.live_panel"
+          className="glass-strong flex items-center gap-4 rounded-2xl p-4"
+          aria-live="polite"
+        >
+          <span
+            aria-hidden="true"
+            className={`voice-orb size-12 shrink-0 ${isListening ? "voice-orb-active" : ""}`}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-foreground">
+              {isListening
+                ? "Listening…"
+                : isSpeaking
+                  ? "Speaking…"
+                  : "Voice is ready"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Tap stop to interrupt and close voice mode.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-ocid="assistant.voice.interrupt_button"
+            onClick={handleLiveModeToggle}
+            className="press rounded-full border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted"
+          >
+            Stop
+          </button>
+        </div>
+      )}
 
       {(!recognitionSupported || !synthesisSupported) && (
         <p

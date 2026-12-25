@@ -7,9 +7,11 @@ import {
   lockLocalVault,
   unlockLocalVault,
 } from "@/services/auth";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   type ReactNode,
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
@@ -30,6 +32,7 @@ export function useLocalVault(): LocalVaultContextValue {
 }
 
 export function LocalVaultProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [checking, setChecking] = useState(true);
   const [vaultExists, setVaultExists] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
@@ -65,13 +68,44 @@ export function LocalVaultProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const lock = () => {
+  const lock = useCallback(() => {
     lockLocalVault();
     setUnlocked(false);
     setPassphrase("");
     setConfirmation("");
     setError(null);
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!unlocked) return;
+    let timeout = window.setTimeout(
+      () => {
+        queryClient.clear();
+        lock();
+      },
+      10 * 60 * 1000,
+    );
+    const resetInactivityTimer = () => {
+      window.clearTimeout(timeout);
+      timeout = window.setTimeout(
+        () => {
+          queryClient.clear();
+          lock();
+        },
+        10 * 60 * 1000,
+      );
+    };
+    const events = ["pointerdown", "keydown", "touchstart", "mousemove"];
+    for (const event of events) {
+      window.addEventListener(event, resetInactivityTimer, { passive: true });
+    }
+    return () => {
+      window.clearTimeout(timeout);
+      for (const event of events) {
+        window.removeEventListener(event, resetInactivityTimer);
+      }
+    };
+  }, [lock, queryClient, unlocked]);
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

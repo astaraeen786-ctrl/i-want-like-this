@@ -14,10 +14,12 @@ import {
   type PartyLedger,
   buildLedger,
 } from "@/services/ledger";
+import { setActiveInvoiceHistoryDate } from "@/services/localInvoices";
 import { type ShareResult, shareFile, shareText } from "@/services/nativeShare";
 import type { InvoiceSummary, PaymentStatus } from "@/types";
+import { useRouterState } from "@tanstack/react-router";
 import { AlertCircle, Download, FileText, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const SKELETON_IDS = Array.from(
   { length: 4 },
@@ -39,6 +41,9 @@ function parsePaymentFilter(value: string): PaymentStatus | "all" {
 
 /** The signed-in user's invoice list with loading, error and empty states. */
 export function InvoiceList() {
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
   const { data, isLoading, isError, refetch, isFetching } = useInvoices();
   const invoices: InvoiceSummary[] = data ?? [];
   const exportQuery = useApprovedInvoicesForExport();
@@ -46,15 +51,42 @@ export function InvoiceList() {
   const [paymentFilter, setPaymentFilter] = useState<PaymentStatus | "all">(
     "all",
   );
-  const [view, setView] = useState<InvoiceView>("invoices");
+  const [view, setView] = useState<InvoiceView>(
+    pathname === "/khata" ? "khata" : "invoices",
+  );
+  const [activeDate, setActiveDate] = useState("recent");
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportPending, setExportPending] = useState(false);
+  useEffect(() => {
+    setActiveInvoiceHistoryDate(null);
+  }, []);
+  useEffect(() => {
+    setView(pathname === "/khata" ? "khata" : "invoices");
+  }, [pathname]);
+  const selectHistoryDate = (date: string) => {
+    setActiveDate(date);
+    setActiveInvoiceHistoryDate(date === "recent" ? null : date);
+  };
   const approved = exportQuery.data ?? [];
+  const availableDates = [
+    ...new Set(invoices.map((invoice) => invoice.invoiceDate)),
+  ]
+    .filter(Boolean)
+    .sort((left, right) => right.localeCompare(left))
+    .slice(0, 6);
+  const dateInvoices =
+    activeDate === "recent"
+      ? invoices.filter(
+          (invoice) => invoice.createdAt >= Date.now() - 24 * 60 * 60 * 1000,
+        )
+      : invoices.filter((invoice) => invoice.invoiceDate === activeDate);
   const filteredInvoices =
     paymentFilter === "all"
-      ? invoices
-      : invoices.filter((invoice) => invoice.paymentStatus === paymentFilter);
+      ? dateInvoices
+      : dateInvoices.filter(
+          (invoice) => invoice.paymentStatus === paymentFilter,
+        );
   const exportDisabled =
     exportPending ||
     exportQuery.isLoading ||
@@ -99,7 +131,8 @@ export function InvoiceList() {
               data-ocid="invoice.count"
               className="amount rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground"
             >
-              {invoices.length} {invoices.length === 1 ? "invoice" : "invoices"}
+              {dateInvoices.length}{" "}
+              {dateInvoices.length === 1 ? "invoice" : "invoices"}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -188,6 +221,57 @@ export function InvoiceList() {
           </button>
         </fieldset>
 
+        <div
+          data-ocid="invoice.history_filter"
+          className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3"
+        >
+          <button
+            type="button"
+            aria-pressed={activeDate === "recent"}
+            onClick={() => selectHistoryDate("recent")}
+            className={`rounded-full px-3 py-1.5 text-xs font-medium transition-smooth ${
+              activeDate === "recent"
+                ? "bg-primary/10 text-primary"
+                : "text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            Last 24 hours
+          </button>
+          {availableDates.map((date) => (
+            <button
+              key={date}
+              type="button"
+              aria-pressed={activeDate === date}
+              onClick={() => selectHistoryDate(date)}
+              className={`rounded-full px-3 py-1.5 text-xs font-medium transition-smooth ${
+                activeDate === date
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              {date}
+            </button>
+          ))}
+          <label htmlFor="invoice-history-date" className="sr-only">
+            Choose an invoice date
+          </label>
+          <input
+            id="invoice-history-date"
+            type="date"
+            data-ocid="invoice.history_date"
+            value={activeDate === "recent" ? "" : activeDate}
+            onChange={(event) =>
+              selectHistoryDate(event.target.value || "recent")
+            }
+            className="h-8 rounded-full border border-border bg-card px-3 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          />
+          {activeDate !== "recent" && (
+            <span className="text-xs text-muted-foreground">
+              Showing invoices and Khata for {activeDate}
+            </span>
+          )}
+        </div>
+
         {view === "khata" ? (
           isLoading ? (
             <div className="space-y-3 p-5" aria-label="Loading party ledger">
@@ -211,7 +295,7 @@ export function InvoiceList() {
               </Button>
             </div>
           ) : (
-            <PartyLedgerView invoices={invoices} />
+            <PartyLedgerView invoices={dateInvoices} />
           )
         ) : isLoading ? (
           <div data-ocid="invoice.loading_state" className="space-y-3 p-5">
@@ -266,7 +350,7 @@ export function InvoiceList() {
             data-ocid="invoice.filtered_empty_state"
             className="px-6 py-10 text-center text-sm text-muted-foreground"
           >
-            No invoices match this payment status.
+            No invoices match this date and payment filter.
           </p>
         ) : (
           <div className="p-2 sm:p-3">

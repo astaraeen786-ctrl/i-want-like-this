@@ -20,7 +20,10 @@ import {
   listEncryptedRecords,
   putEncryptedRecord,
 } from "./db";
-import { listLocalInvoices } from "./localInvoices";
+import {
+  filterInvoicesByActiveHistoryDate,
+  listLocalInvoices,
+} from "./localInvoices";
 import { askLocalVaultAgent } from "./localVaultAgent";
 import { getAppSettings } from "./settings";
 
@@ -97,7 +100,7 @@ export async function sendLocalAssistantMessage(
   if (!normalized) throw new Error("Type a question before sending.");
 
   const settings = await getAppSettings();
-  const invoices = await listLocalInvoices();
+  const invoices = filterInvoicesByActiveHistoryDate(await listLocalInvoices());
   let reply: string;
   try {
     reply = await askAssistant(

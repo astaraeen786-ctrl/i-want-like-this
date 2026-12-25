@@ -62,6 +62,24 @@ type StoredInvoice = Omit<
 
 const LEGACY_CURRENCY: Currency = "USD";
 let invoiceNumberQueue: Promise<void> = Promise.resolve();
+let activeHistoryDate: string | null = null;
+
+export function setActiveInvoiceHistoryDate(date: string | null): void {
+  activeHistoryDate = date;
+}
+
+export function filterInvoicesByActiveHistoryDate<
+  T extends {
+    invoiceDate: string;
+    createdAt: number;
+  },
+>(invoices: T[]): T[] {
+  return activeHistoryDate
+    ? invoices.filter((invoice) => invoice.invoiceDate === activeHistoryDate)
+    : invoices.filter(
+        (invoice) => invoice.createdAt >= Date.now() - 24 * 60 * 60 * 1000,
+      );
+}
 
 function withInvoiceNumberLock<T>(operation: () => Promise<T>): Promise<T> {
   const queued = invoiceNumberQueue.then(async () => {
@@ -105,9 +123,11 @@ function validInvoiceNumber(value: string): boolean {
 function calculatedTotal(
   invoice: Pick<Invoice, "items" | "tax" | "discount">,
 ): bigint {
-  const subtotal = invoice.items.reduce((sum, item) => sum + item.amount, 0n);
-  const total = subtotal - invoice.discount + invoice.tax;
-  return total > 0n ? total : 0n;
+  const subtotal = invoice.items.reduce(
+    (sum, item) => sum + item.quantity * item.unitPrice,
+    0n,
+  );
+  return subtotal - invoice.discount + invoice.tax;
 }
 
 function needsReview(
@@ -134,6 +154,7 @@ function summaryOf(invoice: Invoice): InvoiceSummary {
   const {
     id,
     invoiceNumber,
+    referenceNumber,
     currency,
     paymentStatus,
     vendor,
@@ -146,6 +167,7 @@ function summaryOf(invoice: Invoice): InvoiceSummary {
   return {
     id,
     invoiceNumber,
+    referenceNumber,
     currency,
     paymentStatus,
     vendor,
@@ -155,6 +177,9 @@ function summaryOf(invoice: Invoice): InvoiceSummary {
     createdAt,
     updatedAt,
     status: getStatus(invoice),
+    financialDiscrepancy: invoice.hasReportedTotal
+      ? calculatedTotal(invoice) - invoice.reportedTotal
+      : null,
   };
 }
 

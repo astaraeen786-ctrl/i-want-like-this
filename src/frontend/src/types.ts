@@ -55,6 +55,7 @@ export type InvoiceSummary = Pick<
   Invoice,
   | "id"
   | "invoiceNumber"
+  | "referenceNumber"
   | "currency"
   | "paymentStatus"
   | "vendor"
@@ -65,6 +66,7 @@ export type InvoiceSummary = Pick<
   | "updatedAt"
 > & {
   status: InvoiceStatus;
+  financialDiscrepancy?: bigint | null;
 };
 
 export type ExportInvoice = Pick<

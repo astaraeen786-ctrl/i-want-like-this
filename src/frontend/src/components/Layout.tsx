@@ -1,10 +1,12 @@
 import { useLocalVault } from "@/components/LocalVaultProvider";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useRouterState } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Moon, Sun } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 const NAV_LINKS = [
   { to: "/", label: "Invoices", ocid: "nav.invoices_link" },
+  { to: "/khata", label: "Khata", ocid: "nav.khata_link" },
   { to: "/assistant", label: "Assistant", ocid: "nav.assistant_link" },
   { to: "/contact", label: "My details", ocid: "nav.contact_link" },
   { to: "/settings", label: "Settings", ocid: "nav.settings_link" },
@@ -34,6 +36,54 @@ export function Layout({ children }: { children: ReactNode }) {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   });
+  const navigate = useNavigate();
+  const [moonMode, setMoonMode] = useState(false);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", moonMode);
+  }, [moonMode]);
+
+  const handleTouchEnd = (event: React.TouchEvent<HTMLElement>) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    const end = event.changedTouches[0];
+    if (!start || !end) return;
+    const dx = end.clientX - start.x;
+    const dy = end.clientY - start.y;
+    if (Math.abs(dx) < 85 || Math.abs(dx) < Math.abs(dy) * 1.25) return;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest(
+        "input, textarea, select, button, a, [contenteditable=true]",
+      )
+    ) {
+      return;
+    }
+    const routes = [
+      "/",
+      "/khata",
+      "/assistant",
+      "/contact",
+      "/settings",
+    ] as const;
+    const currentIndex = routes.indexOf(
+      pathname === "/" ||
+        pathname === "/khata" ||
+        pathname === "/assistant" ||
+        pathname === "/contact" ||
+        pathname === "/settings"
+        ? pathname
+        : "/",
+    );
+    const nextIndex = Math.max(
+      0,
+      Math.min(routes.length - 1, currentIndex + (dx < 0 ? 1 : -1)),
+    );
+    if (nextIndex !== currentIndex) void navigate({ to: routes[nextIndex] });
+  };
+
   return (
     <div className="flex min-h-dvh flex-col bg-transparent">
       <header className="sticky top-0 z-30 border-b border-border bg-card/80 backdrop-blur-md">
@@ -53,7 +103,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </Link>
           <nav
             aria-label="Primary"
-            className="order-3 flex w-full items-center justify-center gap-1 overflow-x-auto rounded-full border border-primary/15 bg-white/75 p-1.5 shadow-bubble backdrop-blur-xl sm:order-none sm:w-auto sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none max-sm:fixed max-sm:bottom-3 max-sm:left-1/2 max-sm:z-50 max-sm:w-[calc(100%-2rem)] max-sm:-translate-x-1/2"
+            className="order-3 flex w-full items-center justify-center gap-1 overflow-x-auto rounded-full border border-primary/15 bg-card/75 p-1.5 shadow-bubble backdrop-blur-xl sm:order-none sm:w-auto sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none max-sm:fixed max-sm:bottom-3 max-sm:left-1/2 max-sm:z-50 max-sm:w-[calc(100%-2rem)] max-sm:-translate-x-1/2"
           >
             {NAV_LINKS.map((link) => (
               <Link
@@ -72,6 +122,26 @@ export function Layout({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              data-ocid="theme.toggle"
+              title={moonMode ? "Day Glass" : "Moon Mode"}
+              aria-label={
+                moonMode ? "Switch to Day Glass" : "Switch to Moon Mode"
+              }
+              aria-pressed={moonMode}
+              onClick={() => setMoonMode((mode) => !mode)}
+              className="press inline-flex h-9 items-center justify-center gap-2 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-smooth hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              {moonMode ? (
+                <Sun className="size-4" aria-hidden="true" />
+              ) : (
+                <Moon className="size-4" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline">
+                {moonMode ? "Day Glass" : "Moon Mode"}
+              </span>
+            </button>
             <span className="hidden rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground sm:inline">
               Local vault
             </span>
@@ -79,7 +149,16 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="flex-1 pb-20 sm:pb-0">
+      <main
+        className="flex-1 pb-20 sm:pb-0"
+        onTouchStart={(event) => {
+          const touch = event.touches[0];
+          touchStart.current = touch
+            ? { x: touch.clientX, y: touch.clientY }
+            : null;
+        }}
+        onTouchEnd={handleTouchEnd}
+      >
         <div key={pathname} className="page-transition">
           {children}
         </div>

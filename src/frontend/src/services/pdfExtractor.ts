@@ -1,4 +1,5 @@
 import { parseCents } from "@/lib/money";
+import { sanitizePdfText } from "@/lib/pdf-text";
 import type { Currency } from "@/types";
 import type { ExtractedInvoice } from "./localInvoices";
 
@@ -140,14 +141,15 @@ function vendorFromText(text: string): string {
 
 /** Extract high-confidence invoice fields without sending text to a service. */
 export function extractInvoiceFallback(text: string): ExtractedInvoice {
+  const safeText = sanitizePdfText(text);
   return {
-    vendor: vendorFromText(text),
-    invoiceNumber: invoiceNumberFromText(text),
-    currency: currencyFromText(text),
-    invoiceDate: invoiceDateFromText(text),
-    items: lineItemsFromText(text),
-    tax: amountForLabel(text, /\b(?:tax|vat|gst)\b/i),
-    discount: amountForLabel(text, /\bdiscount\b/i),
-    total: totalFromText(text),
+    vendor: vendorFromText(safeText),
+    invoiceNumber: invoiceNumberFromText(safeText),
+    currency: currencyFromText(safeText),
+    invoiceDate: invoiceDateFromText(safeText),
+    items: lineItemsFromText(safeText),
+    tax: amountForLabel(safeText, /\b(?:tax|vat|gst)\b/i),
+    discount: amountForLabel(safeText, /\bdiscount\b/i),
+    total: totalFromText(safeText),
   };
 }

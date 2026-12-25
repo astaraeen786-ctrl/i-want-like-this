@@ -17,18 +17,21 @@ function currencyTotals(amounts: CurrencyAmounts): string[] {
 
 export default function InvoicesPage() {
   const { data: invoices, isLoading } = useInvoices();
-  const ledger = buildLedger(invoices ?? []);
+  const recentInvoices = (invoices ?? []).filter(
+    (invoice) => invoice.createdAt >= Date.now() - 24 * 60 * 60 * 1000,
+  );
+  const ledger = buildLedger(recentInvoices);
   const volume = currencyTotals(ledger.overview.volume);
   const collected = currencyTotals(ledger.overview.collected);
   const pending = currencyTotals(ledger.overview.pending);
   const cards = [
-    { label: "Total Volume", values: volume, hint: "Across all invoices" },
-    { label: "Collected (Paid)", values: collected, hint: "Payments received" },
+    { label: "Total Volume", values: volume, hint: "Last 24 hours" },
+    { label: "Collected (Paid)", values: collected, hint: "Last 24 hours" },
     { label: "Pending (Unpaid)", values: pending, hint: "Outstanding Udharo" },
     {
       label: "Needs Review",
       values: [String(ledger.overview.needsReview)],
-      hint: "Invoices to verify",
+      hint: "Last 24 hours",
     },
   ];
 

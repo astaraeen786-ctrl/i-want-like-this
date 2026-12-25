@@ -53,6 +53,12 @@ const invoicesRoute = createRoute({
   component: InvoicesPage,
 });
 
+const khataRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/khata",
+  component: InvoicesPage,
+});
+
 const reviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/invoices/$id",
@@ -85,6 +91,7 @@ const publicInvoiceRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   invoicesRoute,
+  khataRoute,
   reviewRoute,
   assistantRoute,
   contactRoute,

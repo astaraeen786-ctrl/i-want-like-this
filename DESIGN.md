@@ -2,19 +2,20 @@
 
 ## Direction
 
-Pearly — a soft, luminous invoice reader: warm pearl canvas, deep-plum accent, plump rounded "bubble" surfaces, and a serif wordmark that feels like a considered stationery brand rather than a spreadsheet.
+Pearly — a luminous business workspace with royal-blue glass surfaces, plump rounded "bubble" geometry, and a serif wordmark that feels like considered stationery rather than a spreadsheet.
 
 ## Tone
 
-Refined luxury-product minimalism (Aesop / Apple stationery) — plush rounded surfaces and airy whitespace over a warm pearl field, with one deep-plum signature color carrying every action.
+Refined product minimalism — plush rounded surfaces and airy whitespace over soft ice-blue Day Glass, with sapphire actions and a luminous cyan accent. Moon Mode shifts to deep obsidian-navy.
 
 ## Differentiation
 
-Plump bubble geometry (1.75rem radii on cards, buttons, inputs, pills) + soft layered plum-tinted shadows + a Fraunces serif wordmark and tabular Geist Mono amounts create a tactile, premium reading surface no default shadcn app has.
+Plump bubble geometry (1.75rem radii on cards, buttons, inputs, pills) + soft layered blue-tinted shadows + a Fraunces serif wordmark and tabular Geist Mono amounts create a tactile, premium reading surface no default shadcn app has.
 
 ## Brand
 
 - Wordmark: `Pearly` in Fraunces, `font-display font-semibold tracking-tight text-xl`; the dot of a small pearl glyph sits before it (a `size-2 rounded-full bg-primary` dot) — header left, `text-foreground`.
+- Theme control: one-click `Moon Mode` / `Day Glass` toggle in the header; the theme preference stays in memory and is not written outside the encrypted vault.
 - Document title: `Pearly — Invoice reader` (index.html `<title>` and og:title).
 - Tagline: `Reads your invoices and checks the numbers.` (sign-in panel, muted).
 
@@ -22,16 +23,18 @@ Plump bubble geometry (1.75rem radii on cards, buttons, inputs, pills) + soft la
 
 | Token      | OKLCH          | Role                                           |
 | ---------- | -------------- | ---------------------------------------------- |
-| background | 0.975 0.006 85 | warm pearl canvas                              |
-| foreground | 0.235 0.012 330| ink text (AA+ on background)                   |
+| background | 0.97 0.018 250 | soft ice-blue canvas                           |
+| foreground | 0.22 0.055 258 | ink text (AA+ on background)                   |
 | card       | 1 0 0          | white bubble surfaces: header, upload, list    |
-| primary    | 0.42 0.1 335   | deep plum: Sign in, Choose PDF, Approve, Export|
-| primary-fg | 0.985 0.012 335| text on plum                                  |
-| accent     | 0.935 0.028 345| blush: hover rows, drop-zone drag tint         |
-| muted      | 0.95 0.008 85  | secondary fills, table header, hover rows      |
+| primary    | 0.48 0.19 262  | royal sapphire: primary actions and active states |
+| primary-fg | 0.99 0.005 250 | text on sapphire                               |
+| accent     | 0.91 0.065 245 | pale blue: hover rows and drop-zone tint       |
+| muted      | 0.94 0.025 245 | secondary fills, table header, hover rows      |
 | success    | 0.52 0.11 160  | Approved badge, totals-pass banner             |
 | warning    | 0.79 0.13 72   | Needs review badge, totals-fail banner         |
-| border     | 0.915 0.008 330| hairline dividers                              |
+| border     | 0.87 0.035 250 | blue hairline dividers                         |
+
+Moon Mode uses `#060B19` with luminous cyan `#38BDF8` and electric blue `#3B82F6` glass accents; Day Glass uses `#EFF6FF` and sapphire `#1D4ED8`.
 
 ## Radius Scale (bubble)
 
@@ -39,13 +42,13 @@ Plump bubble geometry (1.75rem radii on cards, buttons, inputs, pills) + soft la
 
 ## Elevation & Depth
 
-Warm pearl canvas with slow, blurred plum/blush ambient orbs; translucent white bubbles use a 22px glass blur, a hairline plum border and `shadow-bubble` (layered, plum-tinted). Interactive surfaces lift to `shadow-lift` on hover; sign-in panel and review summary use `shadow-glow` for a soft plum halo. No hard drops.
+Ice-blue or obsidian-navy canvas with slow, blurred blue/cyan ambient orbs; translucent bubbles use a 24px glass blur, 165% saturation, a luminous hairline border and `shadow-bubble` (layered, blue-tinted). Interactive surfaces lift to `shadow-lift` on hover; sign-in panel and review summary use `shadow-glow`. No hard drops.
 
 ## Gradients & Glow
 
-- `--gradient-primary` plum→magenta `bg-primary-gradient` on primary buttons.
-- `--gradient-pearl` white→blush `bg-pearl` on the sign-in panel.
-- `.glow-soft` ambient plum halo behind the auth panel; `.bg-pearl-sheen` faint diagonal highlight on card tops.
+- `--gradient-primary` sapphire→electric blue `bg-primary-gradient` on primary buttons.
+- `--gradient-pearl` white→ice blue `bg-pearl` on the sign-in panel.
+- `.glow-soft` ambient blue halo behind the auth panel; `.bg-pearl-sheen` faint diagonal highlight on card tops.
 
 ## Typography
 
@@ -91,29 +94,29 @@ Content `px-4 sm:px-6 lg:px-8 py-8 lg:py-12`, card gaps `space-y-6`, table rows 
 
 ## Accessibility
 
-- Contrast: all body text ≥ 4.5:1 (foreground 0.235 on 0.975 bg ≈ 13:1); primary plum on white ≈ 6:1 for button text (primary-foreground 0.985 on 0.42 plum ≈ 6:1).
+- Contrast: keep body text ≥ 4.5:1 in both themes and verify primary action labels against sapphire glass.
 - Focus: every interactive element `focus-visible:ring-2 ring-ring ring-offset-2 ring-offset-background`.
 - Preserve all `data-ocid`/test selectors and visible labels: "Upload invoice PDF", "No invoices yet", "Approved", "Needs review", "Ready", "Sign in", "Choose PDF", "Approve invoice", "Save corrections", "Export CSV".
 
 ## Constraints
 
 - Tokens only — no hex/arbitrary colors in components.
-- One accent color (plum) for all primary actions and active states.
+- Sapphire blue for primary actions and active states; cyan is reserved for Moon Mode glass highlights and voice feedback.
 - Amounts always monospace tabular (`.amount`); never proportional font.
 - Responsive: list collapses to stacked cards under `md`; review grid stacks under `lg`.
 
 ## Signature Detail
 
-Fraunces serif "Pearly" wordmark with a plum pearl dot, paired with plump 1.75rem bubble cards and Geist Mono tabular amounts aligned like a real ledger — the tactile premium ledger.
+Fraunces serif "Pearly" wordmark with a sapphire pearl dot, paired with plump 1.75rem bubble cards and Geist Mono tabular amounts aligned like a real ledger — the tactile premium ledger.
 
 ## Glass Surfaces (Assistant + My details)
 
-- `.glass` — translucent card: white 0.75 fill + `backdrop-blur(22px) saturate(140%)` + `1px solid rgba(110, 44, 128, 0.14)` + inner top highlight. Use for conversation list, message thread shell, contact form card and ledger cards.
-- `.glass-strong` — denser 0.86 fill + blur(22px) for the composer bar and sticky status panels.
+- `.glass` — translucent card: white 0.68 fill + `backdrop-blur(24px) saturate(165%)` + luminous blue hairline + inner top highlight. Use for conversation list, message thread shell, contact form card and ledger cards.
+- `.glass-strong` — denser blue-tinted fill + blur(24px) for the composer bar and sticky status panels.
 - `.glass-rim` — inner pearl rim only (top highlight + faint bottom shade) for inputs and small chips.
 - `.glass-sheen` — faint diagonal highlight overlay on card tops (pearl polish).
-- `.bubble-user` / `.bubble-assistant` — chat bubbles: user = plum gradient with tail bottom-right; assistant = translucent white with tail bottom-left.
-- `.listening-pulse` — plum ring pulse while voice is listening.
+- `.bubble-user` / `.bubble-assistant` — chat bubbles: user = sapphire gradient with tail bottom-right; assistant = translucent glass with tail bottom-left.
+- `.listening-pulse` — blue ring pulse while voice is listening; the voice orb animates liquid cyan-blue while live.
 - All degrade gracefully: solid `bg-card` fallback when backdrop-blur unsupported.
 
 ## Assistant Screen (`/assistant`, nav "Assistant")
@@ -131,8 +134,9 @@ Fraunces serif "Pearly" wordmark with a plum pearl dot, paired with plump 1.75re
 
 ## Invoices Cashflow and Khata
 
-- Four glass overview cards show Total Volume, Collected (Paid), Pending (Unpaid) and Needs Review. Aggregate money with `bigint` and keep NPR, INR and USD totals separate; never add unlike currencies.
-- The `Parties / Khata` tab groups invoices by their saved vendor/client name, shows invoice count, collected amounts and outstanding Udharo by currency, and opens the native share sheet for a party statement.
+- Four glass overview cards show Total Volume, Collected (Paid), Pending (Unpaid) and Needs Review for the last 24 hours. Aggregate money with `bigint` and keep NPR, INR and USD totals separate; never add unlike currencies.
+- The invoice history date picker and active-date pills open older invoice days; the selected date scopes both Khata balances and Assistant context.
+- The `Parties / Khata` page groups invoices by their saved vendor/client name, shows invoice count, collected amounts and outstanding Udharo by currency, and opens the native share sheet for a party statement.
 - CSV exports use the native file share sheet when supported and otherwise keep the existing browser download.
 
 ## Voice Controls (inside composer)
@@ -172,7 +176,7 @@ Fraunces serif "Pearly" wordmark with a plum pearl dot, paired with plump 1.75re
 - Fields: `Vendor`, `Date`, `Tax`, `Total`, line item `Description`, `Quantity`, `Unit price`, `Amount`
 - Summary labels: `Items subtotal`, `Tax`, `Total`
 - Actions: `Save corrections`, `Approve invoice`, `Mark as Paid`, `Export CSV`
-- Nav labels: `Invoices`, `Assistant`, `My details`
+- Nav labels: `Invoices`, `Khata`, `Assistant`, `My details`, `Settings`
 - Assistant: title `Assistant`, subtitle `Ask anything about your business.`, `New chat`, `Chats`, placeholder `Ask a business question`, `Send`, pending `Thinking…`, retry `Try again`, empty `Ask your first question to get started.`
 - Voice: `Voice language`, options `English`/`Nepali`/`Hindi`/`Maithili`, `Speak`, `Listening…`, `Stop`, `Read aloud`, `Stop reading`, note `Voice uses your browser's speech features. Maithili support depends on your browser.`
 - My details: title `My details`, subtitle `Link your own phone and email so we can reach you.`, fields `Phone number`/`Email address`, `Save details`, `Send code`, `Verification code`, `Verify email`, status `Not verified`/`Verified`, success `Email verified`, error `That code is not correct. Try again.`

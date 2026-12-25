@@ -1,3 +1,4 @@
+import { isValidIsoDate } from "@/lib/dates";
 import type {
   ContactProfile,
   Currency,
@@ -61,10 +62,47 @@ async function decompress(bytes: Uint8Array): Promise<Uint8Array> {
     const stream = new Blob([new Uint8Array(bytes)])
       .stream()
       .pipeThrough(new DecompressionStream("gzip"));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
-  } catch {
+    const reader = stream.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalLength = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalLength += value.byteLength;
+      if (totalLength > MAX_SHARE_PAYLOAD) {
+        await reader.cancel();
+        throw new Error("The shared invoice is too large to open.");
+      }
+      chunks.push(value);
+    }
+    const result = new Uint8Array(totalLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+      result.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return result;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "The shared invoice is too large to open."
+    ) {
+      throw error;
+    }
     throw new Error("The shared invoice link is damaged.");
   }
+}
+
+function sanitizeText(value: string, maximumLength: number): string {
+  const withoutMarkup = value
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")
+    .replace(/<[^>]*>/g, " ");
+  return Array.from(withoutMarkup)
+    .filter((character) => character.charCodeAt(0) >= 32)
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maximumLength);
 }
 
 function validateSharePayload(value: unknown): InvoiceSharePayload {
@@ -79,6 +117,7 @@ function validateSharePayload(value: unknown): InvoiceSharePayload {
     typeof value.vendor !== "string" ||
     !("invoiceDate" in value) ||
     typeof value.invoiceDate !== "string" ||
+    (value.invoiceDate !== "" && !isValidIsoDate(value.invoiceDate)) ||
     !("items" in value) ||
     !Array.isArray(value.items)
   ) {
@@ -110,7 +149,7 @@ function validateSharePayload(value: unknown): InvoiceSharePayload {
       : "Shared invoice";
   const referenceNumber =
     "referenceNumber" in value && typeof value.referenceNumber === "string"
-      ? value.referenceNumber
+      ? sanitizeText(value.referenceNumber, 100)
       : undefined;
   const paymentQrDataUrl =
     "paymentQrDataUrl" in value &&
@@ -135,6 +174,9 @@ function validateSharePayload(value: unknown): InvoiceSharePayload {
   ) {
     throw new Error("This link contains invalid payment details.");
   }
+  if (value.items.length > 500) {
+    throw new Error("This link contains too many invoice items.");
+  }
   const items = value.items.map((entry): LineItem => {
     if (
       entry === null ||
@@ -151,7 +193,7 @@ function validateSharePayload(value: unknown): InvoiceSharePayload {
       throw new Error("This link contains an invalid invoice item.");
     }
     return {
-      description: entry.description,
+      description: sanitizeText(entry.description, 500),
       quantity: entry.quantity,
       unitPrice: entry.unitPrice,
       amount: entry.amount,
@@ -160,12 +202,12 @@ function validateSharePayload(value: unknown): InvoiceSharePayload {
   return {
     format: SHARE_FORMAT,
     version: SHARE_VERSION,
-    invoiceNumber,
+    invoiceNumber: sanitizeText(invoiceNumber, 100),
     ...(referenceNumber ? { referenceNumber } : {}),
     ...(paymentQrDataUrl ? { paymentQrDataUrl } : {}),
     ...(ownerWhatsApp ? { ownerWhatsApp } : {}),
     currency,
-    vendor: value.vendor,
+    vendor: sanitizeText(value.vendor, 200),
     invoiceDate: value.invoiceDate,
     items,
     tax: value.tax,
