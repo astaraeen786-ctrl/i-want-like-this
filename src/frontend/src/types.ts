@@ -138,7 +138,7 @@ export interface AssistantMemory {
   updatedAt: Timestamp;
 }
 
-export type AiProvider = "ollama" | "cloud";
+export type AiProvider = "auto" | "ollama" | "cloud";
 export type CloudProvider = "gemini" | "groq";
 
 export interface AppSettings {

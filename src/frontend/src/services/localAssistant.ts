@@ -11,7 +11,7 @@ import {
   CLOUD_AI_CONSENT_MESSAGE,
   CLOUD_AI_UNAVAILABLE_MESSAGE,
   OllamaUnavailableError,
-  askAssistant,
+  askAssistantWithMode,
   conversationSummary,
 } from "./aiAssistant";
 import { getAssistantMemory, saveAssistantMemory } from "./assistantMemory";
@@ -199,11 +199,15 @@ export async function sendLocalAssistantMessage(
   await saveAssistantMemory(memory);
   let reply: string;
   let assistantMode: "live" | "ollama" | "vault" = "vault";
-  if (typeof navigator !== "undefined" && !navigator.onLine) {
+  if (
+    typeof navigator !== "undefined" &&
+    !navigator.onLine &&
+    settings.aiProvider !== "auto"
+  ) {
     reply = askLocalVaultAgent(normalized, invoices, replyLanguage, memory);
   } else {
     try {
-      reply = await askAssistant(
+      const result = await askAssistantWithMode(
         normalized,
         conversation.messages,
         settings,
@@ -211,10 +215,12 @@ export async function sendLocalAssistantMessage(
         replyLanguage,
         memory,
       );
-      assistantMode = settings.aiProvider === "cloud" ? "live" : "ollama";
+      reply = result.reply;
+      assistantMode = result.mode;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "";
       const canUseLocalVault =
+        settings.aiProvider === "auto" ||
         settings.aiProvider === "ollama" ||
         cause instanceof OllamaUnavailableError ||
         message === CLOUD_AI_UNAVAILABLE_MESSAGE ||

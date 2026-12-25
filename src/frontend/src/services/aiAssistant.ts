@@ -51,6 +51,17 @@ interface OllamaResponse {
   error?: string;
 }
 
+export type AssistantAiMode = "live" | "ollama";
+
+interface AiReply {
+  content: string;
+  mode: AssistantAiMode;
+}
+
+function isOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine;
+}
+
 export function isLocalEndpoint(endpoint: string): boolean {
   try {
     const hostname = new URL(endpoint).hostname.toLowerCase();
@@ -69,30 +80,57 @@ async function requestJson(
   messages: OllamaMessage[],
   settings: AppSettings,
   timeoutMs = 90_000,
-): Promise<string> {
-  if (settings.aiProvider === "cloud") {
-    if (!settings.cloudApiKey.trim()) {
+): Promise<AiReply> {
+  const requestCloud = async (useBuiltInEndpoint: boolean): Promise<string> => {
+    if (!useBuiltInEndpoint && !settings.cloudApiKey.trim()) {
       throw new Error(CLOUD_AI_UNAVAILABLE_MESSAGE);
     }
-    const isGemini = settings.cloudProvider === "gemini";
-    const endpoint = isGemini
-      ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-      : "https://api.groq.com/openai/v1/chat/completions";
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+    const cloudTimeoutMs =
+      settings.aiProvider === "auto" ? Math.min(timeoutMs, 15_000) : timeoutMs;
+    const timeout = window.setTimeout(() => controller.abort(), cloudTimeoutMs);
     let response: Response;
     try {
-      response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${settings.cloudApiKey}`,
-        },
-        body: JSON.stringify({
+      const endpoint = useBuiltInEndpoint
+        ? "/api/chat"
+        : settings.cloudProvider === "gemini"
+          ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(settings.ollamaModel)}:generateContent`
+          : "https://api.groq.com/openai/v1/chat/completions";
+      const systemText = messages
+        .filter((message) => message.role === "system")
+        .map((message) => message.content)
+        .join("\n");
+      const contents = messages
+        .filter((message) => message.role !== "system")
+        .map((message) => ({
+          role: message.role === "assistant" ? "model" : "user",
+          parts: [{ text: message.content }],
+        }));
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      let body: string;
+      if (useBuiltInEndpoint) {
+        body = JSON.stringify({ messages });
+      } else if (settings.cloudProvider === "gemini") {
+        headers["x-goog-api-key"] = settings.cloudApiKey;
+        body = JSON.stringify({
+          systemInstruction: { parts: [{ text: systemText }] },
+          contents,
+          generationConfig: { responseMimeType: "application/json" },
+        });
+      } else {
+        headers.Authorization = `Bearer ${settings.cloudApiKey}`;
+        body = JSON.stringify({
           model: settings.ollamaModel,
           messages,
           response_format: { type: "json_object" },
-        }),
+        });
+      }
+      response = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body,
         signal: controller.signal,
       });
     } catch {
@@ -104,6 +142,8 @@ async function requestJson(
     }
     window.clearTimeout(timeout);
     let result: {
+      reply?: string;
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
       choices?: Array<{ message?: { content?: string } }>;
       error?: { message?: string } | string;
     };
@@ -113,64 +153,119 @@ async function requestJson(
       throw new Error("The AI endpoint returned an invalid response.");
     }
     if (!response.ok) {
-      const message =
-        typeof result.error === "string" ? result.error : result.error?.message;
       throw new Error(
-        message || `The AI endpoint returned status ${response.status}.`,
+        useBuiltInEndpoint
+          ? "Built-in Cloud AI is unavailable."
+          : typeof result.error === "string"
+            ? result.error
+            : result.error?.message ||
+              `The AI endpoint returned status ${response.status}.`,
       );
     }
-    const content = result.choices?.[0]?.message?.content;
+    const content = useBuiltInEndpoint
+      ? result.reply
+      : settings.cloudProvider === "gemini"
+        ? result.candidates?.[0]?.content?.parts
+            ?.map((part) => part.text ?? "")
+            .join("")
+        : result.choices?.[0]?.message?.content;
     if (!content) throw new Error("The AI endpoint returned an empty reply.");
     return content;
+  };
+
+  const requestOllama = async (
+    endpoint: string,
+    model: string,
+    timeoutDuration: number,
+  ): Promise<string> => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(
+      () => controller.abort(),
+      timeoutDuration,
+    );
+    try {
+      let response: Response;
+      try {
+        response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            messages,
+            stream: false,
+            format: "json",
+          }),
+          signal: controller.signal,
+        });
+      } catch (error) {
+        if (controller.signal.aborted) {
+          throw new OllamaUnavailableError();
+        }
+        if (isLocalEndpoint(endpoint)) {
+          throw new OllamaUnavailableError();
+        }
+        throw new Error(
+          error instanceof Error
+            ? `Could not connect to the configured AI endpoint: ${error.message}`
+            : "Could not connect to the configured AI endpoint.",
+        );
+      }
+
+      let result: OllamaResponse;
+      try {
+        result = (await response.json()) as OllamaResponse;
+      } catch {
+        throw new Error("The AI endpoint returned an invalid response.");
+      }
+      if (!response.ok) {
+        throw new Error(
+          result.error || `The AI endpoint returned status ${response.status}.`,
+        );
+      }
+      const content = result.message?.content;
+      if (!content) throw new Error("The AI endpoint returned an empty reply.");
+      return content;
+    } finally {
+      window.clearTimeout(timeout);
+    }
+  };
+
+  if (settings.aiProvider === "auto") {
+    const hasCloudConsent =
+      settings.allowRemoteInvoiceProcessing &&
+      settings.remoteInvoiceConsentEndpoint === configuredAiEndpoint(settings);
+    if (isOnline() && hasCloudConsent) {
+      try {
+        const builtInEndpoint = !settings.cloudApiKey.trim();
+        return {
+          content: await requestCloud(builtInEndpoint),
+          mode: "live",
+        };
+      } catch {
+        // Network and provider failures continue to the local tier.
+      }
+    }
+    return {
+      content: await requestOllama(
+        "http://localhost:11434/api/chat",
+        "qwen2.5:3b",
+        Math.min(timeoutMs, 15_000),
+      ),
+      mode: "ollama",
+    };
   }
 
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    let response: Response;
-    try {
-      response = await fetch(settings.ollamaEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: settings.ollamaModel,
-          messages,
-          stream: false,
-          format: "json",
-        }),
-        signal: controller.signal,
-      });
-    } catch (error) {
-      if (controller.signal.aborted) {
-        throw new OllamaUnavailableError();
-      }
-      if (isLocalEndpoint(settings.ollamaEndpoint)) {
-        throw new OllamaUnavailableError();
-      }
-      throw new Error(
-        error instanceof Error
-          ? `Could not connect to the configured AI endpoint: ${error.message}`
-          : "Could not connect to the configured AI endpoint.",
-      );
-    }
-
-    let result: OllamaResponse;
-    try {
-      result = (await response.json()) as OllamaResponse;
-    } catch {
-      throw new Error("The AI endpoint returned an invalid response.");
-    }
-    if (!response.ok) {
-      throw new Error(
-        result.error || `The AI endpoint returned status ${response.status}.`,
-      );
-    }
-    const content = result.message?.content;
-    if (!content) throw new Error("The AI endpoint returned an empty reply.");
-    return content;
-  } finally {
-    window.clearTimeout(timeout);
+  if (settings.aiProvider === "cloud") {
+    return { content: await requestCloud(false), mode: "live" };
   }
+  return {
+    content: await requestOllama(
+      settings.ollamaEndpoint,
+      settings.ollamaModel,
+      timeoutMs,
+    ),
+    mode: "ollama",
+  };
 }
 
 function parseResponse(content: string): string {
@@ -199,8 +294,29 @@ export async function askAssistant(
   replyLanguage?: string,
   memory?: AssistantMemory,
 ): Promise<string> {
+  return (
+    await askAssistantWithMode(
+      content,
+      history,
+      settings,
+      invoices,
+      replyLanguage,
+      memory,
+    )
+  ).reply;
+}
+
+export async function askAssistantWithMode(
+  content: string,
+  history: Message[],
+  settings: AppSettings,
+  invoices: InvoiceSummary[] = [],
+  replyLanguage?: string,
+  memory?: AssistantMemory,
+): Promise<{ reply: string; mode: AssistantAiMode }> {
   const endpoint = configuredAiEndpoint(settings);
   if (
+    settings.aiProvider !== "auto" &&
     !isLocalEndpoint(endpoint) &&
     (!settings.allowRemoteInvoiceProcessing ||
       settings.remoteInvoiceConsentEndpoint !== endpoint)
@@ -256,7 +372,20 @@ export async function askAssistant(
     { role: "user", content },
   ];
   const timeoutMs = settings.aiProvider === "ollama" ? 15_000 : 90_000;
-  return parseResponse(await requestJson(messages, settings, timeoutMs));
+  const result = await requestJson(messages, settings, timeoutMs);
+  try {
+    return { reply: parseResponse(result.content), mode: result.mode };
+  } catch (cause) {
+    if (settings.aiProvider !== "auto" || result.mode !== "live") throw cause;
+    const localSettings: AppSettings = {
+      ...settings,
+      aiProvider: "ollama",
+      ollamaEndpoint: "http://localhost:11434/api/chat",
+      ollamaModel: "qwen2.5:3b",
+    };
+    const localResult = await requestJson(messages, localSettings, 15_000);
+    return { reply: parseResponse(localResult.content), mode: "ollama" };
+  }
 }
 
 function amountToCents(value: unknown, fieldName: string): bigint {
@@ -289,69 +418,92 @@ export async function extractInvoiceData(
 ): Promise<ExtractedInvoice | null> {
   if (!text.trim()) return null;
   if (
+    settings.aiProvider !== "auto" &&
     !isLocalEndpoint(configuredAiEndpoint(settings)) &&
     (!settings.allowRemoteInvoiceProcessing ||
       settings.remoteInvoiceConsentEndpoint !== configuredAiEndpoint(settings))
   ) {
     throw new RemoteInvoiceConsentRequiredError();
   }
-  const content = await requestJson(
-    [
-      { role: "system", content: EXTRACTION_PROMPT },
-      { role: "user", content: text },
-    ],
-    settings,
-  );
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    throw new Error("The AI could not read this invoice. Review it manually.");
-  }
-  if (parsed === null || typeof parsed !== "object") {
-    throw new Error("The AI returned invalid invoice details.");
-  }
-  const data = parsed as Record<string, unknown>;
-  if (!Array.isArray(data.items)) {
-    throw new Error("The AI returned invalid invoice line items.");
-  }
-  const items = data.items.map((entry) => {
-    if (entry === null || typeof entry !== "object") {
-      throw new Error("The AI returned an invalid invoice line item.");
+  const messages: OllamaMessage[] = [
+    { role: "system", content: EXTRACTION_PROMPT },
+    { role: "user", content: text },
+  ];
+  const parseInvoice = (content: string): ExtractedInvoice => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(content);
+    } catch {
+      throw new Error(
+        "The AI could not read this invoice. Review it manually.",
+      );
     }
-    const item = entry as Record<string, unknown>;
-    const quantity = parseQuantity(item.quantity);
-    const unitPrice = amountToCents(item.unitPrice ?? 0, "unit price");
+    if (parsed === null || typeof parsed !== "object") {
+      throw new Error("The AI returned invalid invoice details.");
+    }
+    const data = parsed as Record<string, unknown>;
+    if (!Array.isArray(data.items)) {
+      throw new Error("The AI returned invalid invoice line items.");
+    }
+    const items = data.items.map((entry) => {
+      if (entry === null || typeof entry !== "object") {
+        throw new Error("The AI returned an invalid invoice line item.");
+      }
+      const item = entry as Record<string, unknown>;
+      const quantity = parseQuantity(item.quantity);
+      const unitPrice = amountToCents(item.unitPrice ?? 0, "unit price");
+      return {
+        description:
+          typeof item.description === "string"
+            ? sanitizePdfText(item.description)
+            : "",
+        quantity,
+        unitPrice,
+        amount: quantity * unitPrice,
+      };
+    });
+    const currency = data.currency;
     return {
-      description:
-        typeof item.description === "string"
-          ? sanitizePdfText(item.description)
+      vendor:
+        typeof data.vendor === "string" ? sanitizePdfText(data.vendor) : "",
+      invoiceNumber:
+        typeof data.invoiceNumber === "string"
+          ? sanitizePdfText(data.invoiceNumber)
           : "",
-      quantity,
-      unitPrice,
-      amount: quantity * unitPrice,
+      currency:
+        currency === "NPR" || currency === "INR" || currency === "USD"
+          ? currency
+          : undefined,
+      invoiceDate:
+        typeof data.invoiceDate === "string"
+          ? sanitizePdfText(data.invoiceDate)
+          : "",
+      items,
+      tax: amountToCents(data.tax ?? 0, "tax"),
+      discount: amountToCents(data.discount ?? 0, "discount"),
+      total: amountToCents(
+        data.printedTotal ?? data.total ?? 0,
+        "printed total",
+      ),
     };
-  });
-  const currency = data.currency;
-  return {
-    vendor: typeof data.vendor === "string" ? sanitizePdfText(data.vendor) : "",
-    invoiceNumber:
-      typeof data.invoiceNumber === "string"
-        ? sanitizePdfText(data.invoiceNumber)
-        : "",
-    currency:
-      currency === "NPR" || currency === "INR" || currency === "USD"
-        ? currency
-        : undefined,
-    invoiceDate:
-      typeof data.invoiceDate === "string"
-        ? sanitizePdfText(data.invoiceDate)
-        : "",
-    items,
-    tax: amountToCents(data.tax ?? 0, "tax"),
-    discount: amountToCents(data.discount ?? 0, "discount"),
-    total: amountToCents(data.printedTotal ?? data.total ?? 0, "printed total"),
   };
+  const result = await requestJson(messages, settings);
+  try {
+    return parseInvoice(result.content);
+  } catch (cause) {
+    if (settings.aiProvider !== "auto" || result.mode !== "live") throw cause;
+    const localResult = await requestJson(
+      messages,
+      {
+        ...settings,
+        aiProvider: "ollama",
+        ollamaEndpoint: "http://localhost:11434/api/chat",
+        ollamaModel: "qwen2.5:3b",
+      },
+      15_000,
+    );
+    return parseInvoice(localResult.content);
+  }
 }
 
 export function titleForConversation(content: string): string {

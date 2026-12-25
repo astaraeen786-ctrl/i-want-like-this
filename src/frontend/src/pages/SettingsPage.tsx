@@ -20,7 +20,7 @@ export default function SettingsPage() {
   }, [settingsQuery.data]);
 
   const isRemote = draft
-    ? draft.aiProvider === "cloud" || !isLocalEndpoint(draft.ollamaEndpoint)
+    ? draft.aiProvider !== "ollama" || !isLocalEndpoint(draft.ollamaEndpoint)
     : false;
 
   const update = (patch: Partial<AppSettings>) => {
@@ -31,6 +31,8 @@ export default function SettingsPage() {
           patch.aiProvider !== current.aiProvider) ||
         (patch.cloudProvider !== undefined &&
           patch.cloudProvider !== current.cloudProvider) ||
+        (patch.cloudApiKey !== undefined &&
+          patch.cloudApiKey !== current.cloudApiKey) ||
         (patch.ollamaEndpoint !== undefined &&
           patch.ollamaEndpoint !== current.ollamaEndpoint);
       return {
@@ -61,8 +63,8 @@ export default function SettingsPage() {
               Settings
             </h1>
             <p className="text-sm text-muted-foreground">
-              Choose local or cloud AI. Preferences and provider keys are
-              encrypted in this browser.
+              Choose automatic, local, or cloud AI. Preferences and provider
+              keys are encrypted in this browser.
             </p>
           </header>
 
@@ -77,12 +79,17 @@ export default function SettingsPage() {
                 <div className="grid gap-2 sm:grid-cols-2">
                   {[
                     {
+                      value: "auto" as const,
+                      label:
+                        "Auto (Cloud Online → Local Ollama → Offline Vault)",
+                    },
+                    {
                       value: "ollama" as const,
-                      label: "Local Ollama (Offline Desktop)",
+                      label: "Local Ollama Only",
                     },
                     {
                       value: "cloud" as const,
-                      label: "Cloud API Key (Mobile / Anywhere)",
+                      label: "Cloud API Key Only",
                     },
                   ].map((option) => (
                     <button
@@ -115,10 +122,14 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {draft.aiProvider === "cloud" ? (
+              {draft.aiProvider !== "ollama" ? (
                 <>
                   <div className="space-y-2">
-                    <Label>Cloud provider presets</Label>
+                    <Label>
+                      {draft.aiProvider === "auto"
+                        ? "Optional personal API key"
+                        : "Cloud provider"}
+                    </Label>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
@@ -156,11 +167,17 @@ export default function SettingsPage() {
                       </Button>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {configuredAiEndpoint(draft)}
+                      {draft.aiProvider === "auto" && !draft.cloudApiKey.trim()
+                        ? "Built-in Gemini Cloud AI (no API key required)"
+                        : configuredAiEndpoint(draft)}
                     </p>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="cloud-api-key">Cloud API key</Label>
+                    <Label htmlFor="cloud-api-key">
+                      {draft.aiProvider === "auto"
+                        ? "Optional cloud API key (BYOK)"
+                        : "Cloud API key"}
+                    </Label>
                     <Input
                       id="cloud-api-key"
                       data-ocid="settings.cloud_api_key_input"
@@ -199,23 +216,27 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              <div className="space-y-2">
-                <Label htmlFor="ollama-model">
-                  {draft.aiProvider === "cloud"
-                    ? "Cloud model"
-                    : "Ollama model"}
-                </Label>
-                <Input
-                  id="ollama-model"
-                  data-ocid="settings.model_input"
-                  value={draft.ollamaModel}
-                  onChange={(event) =>
-                    update({ ollamaModel: event.target.value })
-                  }
-                  className="rounded-xl"
-                  required
-                />
-              </div>
+              {(draft.aiProvider !== "auto" || draft.cloudApiKey.trim()) && (
+                <div className="space-y-2">
+                  <Label htmlFor="ollama-model">
+                    {draft.aiProvider === "auto"
+                      ? "Personal API model"
+                      : draft.aiProvider === "cloud"
+                        ? "Cloud model"
+                        : "Ollama model"}
+                  </Label>
+                  <Input
+                    id="ollama-model"
+                    data-ocid="settings.model_input"
+                    value={draft.ollamaModel}
+                    onChange={(event) =>
+                      update({ ollamaModel: event.target.value })
+                    }
+                    className="rounded-xl"
+                    required
+                  />
+                </div>
+              )}
 
               {isRemote && (
                 <label className="flex items-start gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm text-warning-foreground">
@@ -245,13 +266,23 @@ export default function SettingsPage() {
                 Pearly stores your invoices only in this browser. AI requests go
                 to the selected provider; use Ollama on this device to keep
                 invoice text local.{" "}
-                {draft.aiProvider === "cloud"
-                  ? "The selected cloud provider receives text only after you enable the consent above. Your vault remains stored locally. "
-                  : "Install the default model with "}
+                {draft.aiProvider === "auto" ? (
+                  <>
+                    Auto tries built-in Gemini Cloud AI first when online, then
+                    local Ollama, then the offline vault assistant. Cloud
+                    processing requires your explicit consent above. Your vault
+                    remains stored locally. The optional local fallback uses
+                    qwen2.5:3b (`ollama pull qwen2.5:3b`).{" "}
+                  </>
+                ) : draft.aiProvider === "cloud" ? (
+                  "The selected cloud provider receives text only after you enable the consent above. Your vault remains stored locally. "
+                ) : (
+                  "Install the default model with "
+                )}
                 {draft.aiProvider === "ollama" && (
                   <>
                     <code className="amount text-foreground">
-                      ollama pull qwen2.5:7b
+                      ollama pull {draft.ollamaModel}
                     </code>
                     .
                   </>

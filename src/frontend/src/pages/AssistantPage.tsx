@@ -25,6 +25,7 @@ import {
   listLocalInvoicesForExport,
 } from "@/services/localInvoices";
 import { shareFile, shareText } from "@/services/nativeShare";
+import { configuredAiEndpoint } from "@/services/settings";
 import type { Id, InvoiceSummary } from "@/types";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -314,18 +315,24 @@ export default function AssistantPage() {
   );
 
   const isPending = sendMessage.isPending || createConversation.isPending;
+  const settings = settingsQuery.data;
   const mode = !isOnline
     ? "vault"
     : (assistantMode ??
-      (settingsQuery.data?.aiProvider === "cloud"
-        ? settingsQuery.data.cloudApiKey.trim() &&
-          settingsQuery.data.allowRemoteInvoiceProcessing
+      (settings?.aiProvider === "auto"
+        ? settings.allowRemoteInvoiceProcessing &&
+          settings.remoteInvoiceConsentEndpoint ===
+            configuredAiEndpoint(settings)
           ? "live"
-          : "vault"
-        : "ollama"));
+          : "ollama"
+        : settings?.aiProvider === "cloud"
+          ? settings.cloudApiKey.trim() && settings.allowRemoteInvoiceProcessing
+            ? "live"
+            : "vault"
+          : "ollama"));
   const modeLabel =
     mode === "live"
-      ? "Live AI Online"
+      ? "Live Cloud AI"
       : mode === "ollama"
         ? "Local Ollama"
         : "Offline Vault Mode";
@@ -389,7 +396,10 @@ export default function AssistantPage() {
               errorMessage === OLLAMA_UNAVAILABLE_MESSAGE ||
               errorMessage === CLOUD_AI_UNAVAILABLE_MESSAGE ||
               errorMessage === CLOUD_AI_CONSENT_MESSAGE ||
-              (assistantMode === "vault" && isOnline)) && (
+              (assistantMode === "vault" && isOnline) ||
+              (settings?.aiProvider === "auto" &&
+                isOnline &&
+                !settings.allowRemoteInvoiceProcessing)) && (
               <Button
                 asChild
                 variant="outline"
@@ -400,7 +410,9 @@ export default function AssistantPage() {
                   {settingsQuery.data?.aiProvider === "cloud" &&
                   settingsQuery.data.cloudApiKey.trim()
                     ? "Enable remote invoice processing in Settings to use cloud AI"
-                    : "On mobile? Add a free Gemini or Groq API key in Settings"}
+                    : settingsQuery.data?.aiProvider === "auto"
+                      ? "Enable cloud AI in Settings (optional; API key not required)"
+                      : "On mobile? Add a free Gemini or Groq API key in Settings"}
                 </Link>
               </Button>
             )}
