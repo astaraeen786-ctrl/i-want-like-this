@@ -66,6 +66,7 @@ export function isLocalEndpoint(endpoint: string): boolean {
 async function requestJson(
   messages: OllamaMessage[],
   settings: AppSettings,
+  timeoutMs = 90_000,
 ): Promise<string> {
   if (settings.aiProvider === "cloud") {
     if (!settings.cloudApiKey.trim()) {
@@ -76,7 +77,7 @@ async function requestJson(
       ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
       : "https://api.groq.com/openai/v1/chat/completions";
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 90_000);
+    const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
     let response: Response;
     try {
       response = await fetch(endpoint, {
@@ -122,7 +123,7 @@ async function requestJson(
   }
 
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 90_000);
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
     let response: Response;
     try {
@@ -139,7 +140,7 @@ async function requestJson(
       });
     } catch (error) {
       if (controller.signal.aborted) {
-        throw new Error("Ollama took too long to respond. Please try again.");
+        throw new OllamaUnavailableError();
       }
       if (isLocalEndpoint(settings.ollamaEndpoint)) {
         throw new OllamaUnavailableError();
@@ -231,12 +232,8 @@ export async function askAssistant(
     })),
     { role: "user", content },
   ];
-  try {
-    return parseResponse(await requestJson(messages, settings));
-  } catch (error) {
-    if (error instanceof OllamaUnavailableError) return error.message;
-    throw error;
-  }
+  const timeoutMs = settings.aiProvider === "ollama" ? 15_000 : 90_000;
+  return parseResponse(await requestJson(messages, settings, timeoutMs));
 }
 
 function amountToCents(value: unknown, fieldName: string): bigint {

@@ -1,6 +1,6 @@
 import { useLocalVault } from "@/components/LocalVaultProvider";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 const NAV_LINKS = [
@@ -31,6 +31,9 @@ function LockVaultButton() {
 
 /** App shell: pearl-dot wordmark, primary nav, principal and sign-out in a soft header. */
 export function Layout({ children }: { children: ReactNode }) {
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
   return (
     <div className="flex min-h-dvh flex-col bg-transparent">
       <header className="sticky top-0 z-30 border-b border-border bg-card/80 backdrop-blur-md">
@@ -50,7 +53,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </Link>
           <nav
             aria-label="Primary"
-            className="order-3 flex w-full items-center gap-1 overflow-x-auto sm:order-none sm:w-auto"
+            className="order-3 flex w-full items-center justify-center gap-1 overflow-x-auto rounded-full border border-primary/15 bg-white/75 p-1.5 shadow-bubble backdrop-blur-xl sm:order-none sm:w-auto sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none max-sm:fixed max-sm:bottom-3 max-sm:left-1/2 max-sm:z-50 max-sm:w-[calc(100%-2rem)] max-sm:-translate-x-1/2"
           >
             {NAV_LINKS.map((link) => (
               <Link
@@ -76,7 +79,11 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="flex-1">{children}</main>
+      <main className="flex-1 pb-20 sm:pb-0">
+        <div key={pathname} className="page-transition">
+          {children}
+        </div>
+      </main>
       <footer className="border-t border-border bg-card/60">
         <div className="mx-auto w-full max-w-5xl px-4 py-5 text-xs text-muted-foreground sm:px-6 lg:px-8">
           © {new Date().getFullYear()} Pearly. Your data stays encrypted on this

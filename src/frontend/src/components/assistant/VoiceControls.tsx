@@ -107,12 +107,20 @@ export function VoiceControls({
     }
     lastSpokenReplyRef.current = latestReply;
     if (
-      speak(latestReply, language, () => {
-        setIsSpeaking(false);
-        if (liveModeRef.current) {
-          window.setTimeout(startListening, 250);
-        }
-      })
+      speak(
+        latestReply,
+        language,
+        () => {
+          setIsSpeaking(false);
+          if (liveModeRef.current) {
+            window.setTimeout(startListening, 250);
+          }
+        },
+        (message) => {
+          setError(message);
+          setIsSpeaking(false);
+        },
+      )
     ) {
       setIsSpeaking(true);
     }
@@ -149,7 +157,14 @@ export function VoiceControls({
       return;
     }
     if (!hasReply) return;
-    if (speak(latestReply, language, () => setIsSpeaking(false))) {
+    if (
+      speak(
+        latestReply,
+        language,
+        () => setIsSpeaking(false),
+        (message) => setError(message),
+      )
+    ) {
       setIsSpeaking(true);
     }
   }, [hasReply, isSpeaking, language, latestReply]);

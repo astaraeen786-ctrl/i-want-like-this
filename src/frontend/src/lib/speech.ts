@@ -13,9 +13,9 @@ export interface VoiceLanguage {
 
 /** Languages offered in the voice selector, in display order. */
 export const VOICE_LANGUAGES: VoiceLanguage[] = [
-  { code: "en-US", label: "English" },
-  { code: "ne-NP", label: "Nepali" },
-  { code: "hi-IN", label: "Hindi" },
+  { code: "en-US", label: "English", assistantLanguage: "English" },
+  { code: "ne-NP", label: "Nepali", assistantLanguage: "Nepali" },
+  { code: "hi-IN", label: "Hindi", assistantLanguage: "Hindi" },
   {
     code: "mai-IN",
     label: "Maithili",
@@ -182,22 +182,30 @@ export function speak(
   text: string,
   lang: string,
   onFinished?: () => void,
+  onError?: (message: string) => void,
 ): boolean {
   const synth = speechWindow()?.speechSynthesis;
   if (!synth || !text.trim()) return false;
   synth.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
+  const spokenText = text.replace(/[*#`]/g, "").replace(/\s+/g, " ").trim();
+  if (!spokenText) return false;
+  const utterance = new SpeechSynthesisUtterance(spokenText);
   utterance.lang = voiceOption(lang).code;
-  if (onFinished) {
-    let finished = false;
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      onFinished();
-    };
-    utterance.onend = finish;
-    utterance.onerror = finish;
-  }
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    onFinished?.();
+  };
+  utterance.onend = finish;
+  utterance.onerror = (event) => {
+    finish();
+    onError?.(
+      event.error === "network"
+        ? "Speech audio could not load. Check your connection or try an installed voice."
+        : "Speech could not be played. Please try again.",
+    );
+  };
   synth.speak(utterance);
   return true;
 }

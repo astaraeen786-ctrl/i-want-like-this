@@ -22,10 +22,19 @@ const SharedInvoicePage = lazy(() => import("@/pages/SharedInvoicePage"));
  * visitor never sees the nav, principal chip or any invoice content.
  */
 function RootLayout() {
-  const isPublicInvoice = useRouterState({
-    select: (state) => state.location.pathname === "/view",
+  const { pathname, isPublicInvoice } = useRouterState({
+    select: (state) => ({
+      pathname: state.location.pathname,
+      isPublicInvoice: state.location.pathname === "/view",
+    }),
   });
-  if (isPublicInvoice) return <Outlet />;
+  if (isPublicInvoice) {
+    return (
+      <div key={pathname} className="page-transition">
+        <Outlet />
+      </div>
+    );
+  }
 
   return (
     <LocalVaultProvider>

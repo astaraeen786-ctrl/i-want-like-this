@@ -24,7 +24,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   cloudProvider: "gemini",
   cloudApiKey: "",
   ollamaEndpoint: "http://localhost:11434/api/chat",
-  ollamaModel: "qwen2.5:3b",
+  ollamaModel: "qwen2.5:7b",
   allowRemoteInvoiceProcessing: false,
   remoteInvoiceConsentEndpoint: null,
 };
@@ -63,11 +63,9 @@ export async function getAppSettings(): Promise<AppSettings> {
     cloudApiKey: typeof saved.cloudApiKey === "string" ? saved.cloudApiKey : "",
     ollamaEndpoint: endpoint,
     ollamaModel:
-      saved.ollamaModel === "qwen2.5:7b"
-        ? "qwen2.5:3b"
-        : typeof saved.ollamaModel === "string"
-          ? saved.ollamaModel
-          : DEFAULT_APP_SETTINGS.ollamaModel,
+      typeof saved.ollamaModel === "string"
+        ? saved.ollamaModel
+        : DEFAULT_APP_SETTINGS.ollamaModel,
     allowRemoteInvoiceProcessing:
       saved.allowRemoteInvoiceProcessing === true && consentMatchesEndpoint,
     remoteInvoiceConsentEndpoint: consentMatchesEndpoint

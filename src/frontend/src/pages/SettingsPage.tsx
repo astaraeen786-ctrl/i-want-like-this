@@ -94,7 +94,7 @@ export default function SettingsPage() {
                         update({
                           aiProvider: option.value,
                           ...(option.value === "ollama"
-                            ? { ollamaModel: "qwen2.5:3b" }
+                            ? { ollamaModel: "qwen2.5:7b" }
                             : {
                                 ollamaModel:
                                   draft.cloudProvider === "groq"
@@ -251,7 +251,7 @@ export default function SettingsPage() {
                 {draft.aiProvider === "ollama" && (
                   <>
                     <code className="amount text-foreground">
-                      ollama pull qwen2.5:3b
+                      ollama pull qwen2.5:7b
                     </code>
                     .
                   </>

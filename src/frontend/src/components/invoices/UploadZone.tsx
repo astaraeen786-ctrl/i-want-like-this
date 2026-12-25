@@ -30,26 +30,29 @@ export function UploadZone() {
   const startingRef = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [created, setCreated] = useState<Invoice | null>(null);
+  const [created, setCreated] = useState<Invoice[]>([]);
   const { uploadPdf, state, isPending, error, warning, reset } =
     useUploadInvoicePdf();
 
-  const start = async (file: File) => {
-    if (startingRef.current || isPending) return;
+  const start = async (files: File[]) => {
+    if (startingRef.current || isPending || files.length === 0) return;
     setLocalError(null);
-    setCreated(null);
+    setCreated([]);
     reset();
-    if (!isPdf(file)) {
+    if (files.some((file) => !isPdf(file))) {
       setLocalError("Only PDF invoices are accepted.");
       return;
     }
     startingRef.current = true;
+    const saved: Invoice[] = [];
     try {
-      const invoice = await uploadPdf(file);
-      setCreated(invoice);
+      for (const file of files) {
+        saved.push(await uploadPdf(file));
+      }
     } catch {
-      // The hook exposes the error; nothing else to do here.
+      // The hook exposes the save error; preserve any invoices already saved.
     } finally {
+      setCreated(saved);
       startingRef.current = false;
     }
   };
@@ -58,8 +61,8 @@ export function UploadZone() {
     event.preventDefault();
     setDragging(false);
     if (isPending) return;
-    const file = event.dataTransfer.files?.[0];
-    if (file) void start(file);
+    const files = Array.from(event.dataTransfer.files ?? []);
+    if (files.length) void start(files);
   };
 
   const errorMessage = localError ?? (error ? error.message : null);
@@ -83,12 +86,13 @@ export function UploadZone() {
         ref={inputRef}
         type="file"
         accept=".pdf,application/pdf"
+        multiple
         className="sr-only"
         data-ocid="upload.input"
         onChange={(event) => {
-          const file = event.target.files?.[0];
+          const files = Array.from(event.target.files ?? []);
           event.target.value = "";
-          if (file) void start(file);
+          if (files.length) void start(files);
         }}
       />
 
@@ -116,19 +120,21 @@ export function UploadZone() {
             />
           </div>
         </div>
-      ) : created ? (
+      ) : created.length > 0 ? (
         <div
           data-ocid="upload.success_state"
-          className="flex flex-col items-center gap-3"
+          className="flex w-full flex-col items-center gap-3"
         >
           <span className="flex size-12 items-center justify-center rounded-full bg-success/15 text-success">
             <CheckCircle2 className="size-6" aria-hidden="true" />
           </span>
           <p className="font-display text-base font-medium text-foreground">
-            Invoice added
+            Ready to review
           </p>
           <p className="max-w-full truncate text-sm text-muted-foreground">
-            {created.vendor || created.fileName}
+            {created.length === 1
+              ? "Invoice added"
+              : `${created.length} invoices added`}
           </p>
           {warning && (
             <output
@@ -138,22 +144,43 @@ export function UploadZone() {
               {warning}
             </output>
           )}
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            <Button asChild size="sm">
-              <Link
-                to="/invoices/$id"
-                params={{ id: created.id.toString() }}
-                data-ocid="upload.review_link"
+          <ul className="w-full max-w-lg space-y-2 text-left">
+            {created.map((invoice, index) => (
+              <li
+                key={invoice.id}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/70 px-4 py-3"
               >
-                Review invoice
-              </Link>
-            </Button>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-foreground">
+                    {invoice.vendor || invoice.fileName}
+                  </span>
+                  <span className="amount text-xs text-muted-foreground">
+                    {invoice.invoiceNumber}
+                  </span>
+                </span>
+                <Button asChild size="sm">
+                  <Link
+                    to="/invoices/$id"
+                    params={{ id: invoice.id.toString() }}
+                    data-ocid={
+                      index === 0
+                        ? "upload.review_link"
+                        : `upload.review_link.${index + 1}`
+                    }
+                  >
+                    Review
+                  </Link>
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center justify-center gap-2">
             <Button
               type="button"
               variant="ghost"
               size="sm"
               data-ocid="upload.upload_another_button"
-              onClick={() => setCreated(null)}
+              onClick={() => setCreated([])}
             >
               Upload another
             </Button>
@@ -169,7 +196,8 @@ export function UploadZone() {
               Upload invoice PDF
             </p>
             <p className="text-sm text-muted-foreground">
-              Drag a PDF here, or choose a file. Only PDF invoices are accepted.
+              Drop one or more PDFs here, or choose files. Only PDF invoices are
+              accepted.
             </p>
           </div>
           <Button

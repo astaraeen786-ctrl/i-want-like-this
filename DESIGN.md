@@ -39,7 +39,7 @@ Plump bubble geometry (1.75rem radii on cards, buttons, inputs, pills) + soft la
 
 ## Elevation & Depth
 
-Flat pearl canvas; white bubbles float on `shadow-bubble` (layered, plum-tinted); interactive surfaces lift to `shadow-lift` on hover; sign-in panel and review summary use `shadow-glow` for a soft plum halo. No hard drops.
+Warm pearl canvas with slow, blurred plum/blush ambient orbs; translucent white bubbles use a 22px glass blur, a hairline plum border and `shadow-bubble` (layered, plum-tinted). Interactive surfaces lift to `shadow-lift` on hover; sign-in panel and review summary use `shadow-glow` for a soft plum halo. No hard drops.
 
 ## Gradients & Glow
 
@@ -87,6 +87,7 @@ Content `px-4 sm:px-6 lg:px-8 py-8 lg:py-12`, card gaps `space-y-6`, table rows 
 - Status change: `animate-status-flash` 0.32s on badge swap.
 - Decorative: "Reading invoice…" row `.shimmer` sweep.
 - Reduced motion: global `prefers-reduced-motion` rule zeroes transitions/animations and disables `.lift` translate.
+- Route entrance and open dialogs use a 280ms slide/fade ease; invoice-list items and summary cards stagger their entrance.
 
 ## Accessibility
 
@@ -107,8 +108,8 @@ Fraunces serif "Pearly" wordmark with a plum pearl dot, paired with plump 1.75re
 
 ## Glass Surfaces (Assistant + My details)
 
-- `.glass` — translucent card: `--glass-fill`/0.62 + `backdrop-blur(20px) saturate(140%)` + hairline `--glass-border`/0.55 + inner top highlight. Use for conversation list, message thread shell, contact form card.
-- `.glass-strong` — denser 0.82 fill + blur(28px) for the composer bar and sticky status panels.
+- `.glass` — translucent card: white 0.75 fill + `backdrop-blur(22px) saturate(140%)` + `1px solid rgba(110, 44, 128, 0.14)` + inner top highlight. Use for conversation list, message thread shell, contact form card and ledger cards.
+- `.glass-strong` — denser 0.86 fill + blur(22px) for the composer bar and sticky status panels.
 - `.glass-rim` — inner pearl rim only (top highlight + faint bottom shade) for inputs and small chips.
 - `.glass-sheen` — faint diagonal highlight overlay on card tops (pearl polish).
 - `.bubble-user` / `.bubble-assistant` — chat bubbles: user = plum gradient with tail bottom-right; assistant = translucent white with tail bottom-left.
@@ -126,6 +127,13 @@ Fraunces serif "Pearly" wordmark with a plum pearl dot, paired with plump 1.75re
 - Composer (sticky bottom, `glass-strong rounded-bubble p-3`): textarea placeholder `Ask a business question`, `Send` primary pill (paper-plane icon), voice row below (see Voice).
 - Empty state (new chat): centered in thread — pearl dot glyph, `Ask your first question to get started.` (`text-base text-muted-foreground`), 3 suggestion chips (`rounded-full border bg-card/70`) e.g. `Summarize this month`, `Draft a payment reminder`, `What is my biggest expense?`.
 - Signed-out: reuse the branded sign-in panel (`bg-pearl rounded-bubble-lg shadow-glow p-8`, tagline `Reads your invoices and checks the numbers.`, `Sign in` button); the assistant route renders only this panel.
+- If local Ollama is unavailable and no cloud key is configured, answer from decrypted invoice summaries in the local English, Hindi, Nepali or Maithili vault agent. No setup or remote transfer is required.
+
+## Invoices Cashflow and Khata
+
+- Four glass overview cards show Total Volume, Collected (Paid), Pending (Unpaid) and Needs Review. Aggregate money with `bigint` and keep NPR, INR and USD totals separate; never add unlike currencies.
+- The `Parties / Khata` tab groups invoices by their saved vendor/client name, shows invoice count, collected amounts and outstanding Udharo by currency, and opens the native share sheet for a party statement.
+- CSV exports use the native file share sheet when supported and otherwise keep the existing browser download.
 
 ## Voice Controls (inside composer)
 

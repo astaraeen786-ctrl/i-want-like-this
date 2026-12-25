@@ -433,6 +433,69 @@ export default function InvoiceReviewPage() {
     }
   }
 
+  async function handleApproveAndShare() {
+    if (
+      !draft ||
+      !checkPassed ||
+      !vendorValid ||
+      !dateValid ||
+      !taxValid ||
+      !discountValid ||
+      !reportedTotalValid ||
+      !itemsValid ||
+      paid ||
+      sharePending
+    ) {
+      return;
+    }
+
+    setSharePending(true);
+    setShareError(null);
+    setShareCopied(false);
+    try {
+      let verifiedInvoice = currentInvoice;
+      if (!draftIsSaved) {
+        const items: LineItem[] = draft.items.map((item) => ({
+          description: item.description.trim(),
+          quantity: parseQuantity(item.quantity) ?? 0n,
+          unitPrice: parseCents(item.unitPrice) ?? 0n,
+          amount: lineItemAmount(item),
+        }));
+        verifiedInvoice = await updateInvoice.mutateAsync({
+          id: currentInvoice.id,
+          currency: draft.currency,
+          vendor: draft.vendor.trim(),
+          invoiceDate: draft.invoiceDate,
+          items,
+          tax: taxCents,
+          discount: discountCents,
+          total: totalCents,
+          reportedTotal: currentInvoice.hasReportedTotal
+            ? undefined
+            : (reportedTotalCents ?? undefined),
+        });
+        setSavedNotice(true);
+      }
+
+      const approvedInvoice = verifiedInvoice.approved
+        ? verifiedInvoice
+        : await approveInvoice.mutateAsync(verifiedInvoice.id);
+      const link = await createInvoiceShareLink(
+        approvedInvoice,
+        await getLocalContact(),
+      );
+      setShareLink(link);
+    } catch (cause) {
+      setShareError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not approve and share this invoice.",
+      );
+    } finally {
+      setSharePending(false);
+    }
+  }
+
   async function handleCopyShareLink() {
     try {
       await navigator.clipboard.writeText(shareLink);
@@ -980,6 +1043,30 @@ export default function InvoiceReviewPage() {
           </div>
 
           <div className="mt-5 border-t border-border pt-5">
+            <Button
+              type="button"
+              data-ocid="review.approve_and_share_button"
+              disabled={
+                sharePending ||
+                updateInvoice.isPending ||
+                approveInvoice.isPending ||
+                !checkPassed ||
+                !vendorValid ||
+                !dateValid ||
+                !taxValid ||
+                !discountValid ||
+                !reportedTotalValid ||
+                !itemsValid ||
+                paid
+              }
+              onClick={() => void handleApproveAndShare()}
+              className="mb-3 w-full rounded-full bg-primary-gradient text-primary-foreground shadow-subtle hover:shadow-lift press"
+            >
+              <Share2 className="size-4" aria-hidden="true" />
+              {sharePending
+                ? "Approving and creating link…"
+                : "Approve & Generate Share Link"}
+            </Button>
             {!shareLink ? (
               <Button
                 type="button"

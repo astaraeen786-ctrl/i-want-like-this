@@ -1,3 +1,4 @@
+import { isValidIsoDate } from "@/lib/dates";
 import { extractPdfText } from "@/lib/pdf-text";
 import { extractInvoiceData } from "@/services/aiAssistant";
 import { extractInvoiceFallback } from "@/services/pdfExtractor";
@@ -72,7 +73,12 @@ export function useUploadInvoicePdf() {
             vendor: ai.vendor || fallback.vendor,
             invoiceNumber: ai.invoiceNumber || fallback.invoiceNumber,
             currency: ai.currency ?? fallback.currency,
-            invoiceDate: ai.invoiceDate || fallback.invoiceDate,
+            invoiceDate: isValidIsoDate(ai.invoiceDate)
+              ? ai.invoiceDate
+              : fallback.invoiceDate,
+            items: ai.items.length ? ai.items : fallback.items,
+            tax: ai.tax || fallback.tax,
+            discount: ai.discount || fallback.discount,
             total: ai.total || fallback.total,
           };
         } catch (cause) {

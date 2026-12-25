@@ -19,11 +19,11 @@ import {
   CLOUD_AI_UNAVAILABLE_MESSAGE,
   OLLAMA_UNAVAILABLE_MESSAGE,
 } from "@/services/aiAssistant";
-import { getLocalContact } from "@/services/localContacts";
 import {
   listLocalInvoices,
   listLocalInvoicesForExport,
 } from "@/services/localInvoices";
+import { shareFile, shareText } from "@/services/nativeShare";
 import type { Id, InvoiceSummary } from "@/types";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -91,13 +91,24 @@ export default function AssistantPage() {
     ) {
       setActionNotice("Preparing your approved invoices CSV…");
       void listLocalInvoicesForExport()
-        .then((vaultInvoices) => {
+        .then(async (vaultInvoices) => {
           if (!vaultInvoices.length) {
             setActionNotice("There are no invoices to export yet.");
             return;
           }
-          downloadCsv(buildInvoicesCsv(vaultInvoices), "pearly-invoices.csv");
-          setActionNotice("Your approved invoices CSV was downloaded.");
+          const csv = buildInvoicesCsv(vaultInvoices);
+          const file = new File([csv], "pearly-invoices.csv", {
+            type: "text/csv;charset=utf-8;",
+          });
+          const result = await shareFile(file);
+          if (result === null) {
+            downloadCsv(csv, "pearly-invoices.csv");
+            setActionNotice("Your invoices CSV was downloaded.");
+          } else if (result === "shared") {
+            setActionNotice("Your invoices CSV is ready to share.");
+          } else {
+            setActionNotice(null);
+          }
         })
         .catch((cause: unknown) => {
           setErrorMessage(
@@ -117,46 +128,25 @@ export default function AssistantPage() {
       /\b(?:summary|invoice|invoices)\b/i.test(request);
     if (!isWhatsApp && !isEmail) return;
 
-    const popup = window.open("about:blank", "_blank");
-    if (!popup) {
-      setErrorMessage("Allow pop-ups to open your prepared summary.");
-      return;
-    }
-    popup.opener = null;
     setActionNotice(
       isWhatsApp
-        ? "Preparing your WhatsApp summary…"
+        ? "Preparing your summary to share…"
         : "Preparing your email summary…",
     );
-    void Promise.all([listLocalInvoices(), getLocalContact()])
-      .then(([vaultInvoices, contact]) => {
+    void listLocalInvoices()
+      .then(async (vaultInvoices) => {
         const summary = formatInvoiceSummary(vaultInvoices);
         const text = `Pearly invoice summary\n${summary}`;
-        if (isWhatsApp) {
-          const number = contact?.phone.replace(/\D/g, "");
-          if (!number) {
-            popup.close();
-            setActionNotice("Add a WhatsApp phone number in My details first.");
-            return;
-          }
-          popup.location.href = `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
-          setActionNotice("Your prepared WhatsApp summary is ready to review.");
-          return;
+        const result = await shareText("Pearly invoice summary", text);
+        if (result === "shared") {
+          setActionNotice("Your summary is ready in the share sheet.");
+        } else if (result === "copied") {
+          setActionNotice("Your summary was copied to the clipboard.");
+        } else {
+          setActionNotice(null);
         }
-        if (!contact?.email) {
-          popup.close();
-          setActionNotice("Add an email address in My details first.");
-          return;
-        }
-        const recipient = encodeURIComponent(contact.email).replace(
-          /%40/gi,
-          "@",
-        );
-        popup.location.href = `mailto:${recipient}?subject=${encodeURIComponent("Pearly invoice summary")}&body=${encodeURIComponent(text)}`;
-        setActionNotice("Your prepared email summary is ready to review.");
       })
       .catch((cause: unknown) => {
-        popup.close();
         setErrorMessage(
           cause instanceof Error
             ? cause.message
@@ -212,9 +202,14 @@ export default function AssistantPage() {
         return;
       }
       if (
-        speak(text, language, () => {
-          setSpeakingId((current) => (current === id ? null : current));
-        })
+        speak(
+          text,
+          language,
+          () => {
+            setSpeakingId((current) => (current === id ? null : current));
+          },
+          (message) => setErrorMessage(message),
+        )
       ) {
         setSpeakingId(id);
       }
@@ -283,6 +278,7 @@ export default function AssistantPage() {
             {(latestReply === OLLAMA_UNAVAILABLE_MESSAGE ||
               latestReply === CLOUD_AI_UNAVAILABLE_MESSAGE ||
               latestReply === CLOUD_AI_CONSENT_MESSAGE ||
+              errorMessage === OLLAMA_UNAVAILABLE_MESSAGE ||
               errorMessage === CLOUD_AI_UNAVAILABLE_MESSAGE ||
               errorMessage === CLOUD_AI_CONSENT_MESSAGE) && (
               <Button

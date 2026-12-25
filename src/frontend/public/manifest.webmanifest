@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Pearly",
+  "short_name": "Pearly",
+  "description": "A private invoice and business ledger in your browser.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f6f2",
+  "theme_color": "#6E2C80",
+  "categories": ["business", "finance"],
+  "icons": [
+    {
+      "src": "/pearly-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

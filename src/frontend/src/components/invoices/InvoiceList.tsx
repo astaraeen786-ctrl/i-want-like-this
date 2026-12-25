@@ -8,6 +8,13 @@ import {
   useMarkInvoicePaid,
 } from "@/hooks/useQueries";
 import { buildApprovedInvoicesCsv, downloadCsv } from "@/lib/csv-export";
+import { formatCents } from "@/lib/money";
+import {
+  LEDGER_CURRENCIES,
+  type PartyLedger,
+  buildLedger,
+} from "@/services/ledger";
+import { type ShareResult, shareFile, shareText } from "@/services/nativeShare";
 import type { InvoiceSummary, PaymentStatus } from "@/types";
 import { AlertCircle, Download, FileText, Loader2 } from "lucide-react";
 import { useState } from "react";
@@ -20,6 +27,8 @@ const SKELETON_IDS = Array.from(
 const COLUMNS = ["Invoice", "Date", "Total", "Review", "Payment"];
 
 const EXPORT_FILENAME = "pearly-approved-invoices.csv";
+
+type InvoiceView = "invoices" | "khata";
 
 function parsePaymentFilter(value: string): PaymentStatus | "all" {
   if (value === "draft" || value === "unpaid" || value === "paid") {
@@ -37,17 +46,45 @@ export function InvoiceList() {
   const [paymentFilter, setPaymentFilter] = useState<PaymentStatus | "all">(
     "all",
   );
+  const [view, setView] = useState<InvoiceView>("invoices");
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportPending, setExportPending] = useState(false);
   const approved = exportQuery.data ?? [];
   const filteredInvoices =
     paymentFilter === "all"
       ? invoices
       : invoices.filter((invoice) => invoice.paymentStatus === paymentFilter);
   const exportDisabled =
-    exportQuery.isLoading || exportQuery.isFetching || approved.length === 0;
+    exportPending ||
+    exportQuery.isLoading ||
+    exportQuery.isFetching ||
+    approved.length === 0;
 
-  const handleExport = () => {
+  const handleExport = async () => {
     if (approved.length === 0) return;
-    downloadCsv(buildApprovedInvoicesCsv(approved), EXPORT_FILENAME);
+    setExportPending(true);
+    setExportError(null);
+    setExportNotice(null);
+    try {
+      const csv = buildApprovedInvoicesCsv(approved);
+      const file = new File([csv], EXPORT_FILENAME, {
+        type: "text/csv;charset=utf-8;",
+      });
+      const result = await shareFile(file);
+      if (result === null) {
+        downloadCsv(csv, EXPORT_FILENAME);
+        setExportNotice("Your approved invoices CSV was downloaded.");
+      } else if (result === "shared") {
+        setExportNotice("Your approved invoices CSV is ready to share.");
+      }
+    } catch (cause) {
+      setExportError(
+        cause instanceof Error ? cause.message : "Could not export invoices.",
+      );
+    } finally {
+      setExportPending(false);
+    }
   };
 
   return (
@@ -95,9 +132,9 @@ export function InvoiceList() {
               data-ocid="invoice.export_button"
               className="rounded-full border bg-card text-foreground hover:bg-muted press"
               disabled={exportDisabled}
-              onClick={handleExport}
+              onClick={() => void handleExport()}
             >
-              {exportQuery.isFetching ? (
+              {exportQuery.isFetching || exportPending ? (
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
               ) : (
                 <Download className="size-4" aria-hidden="true" />
@@ -106,8 +143,77 @@ export function InvoiceList() {
             </Button>
           </div>
         </header>
+        {(exportNotice || exportError) && (
+          <div className="px-5 pt-3">
+            {exportNotice && (
+              <output className="block text-sm text-success">
+                {exportNotice}
+              </output>
+            )}
+            {exportError && (
+              <p role="alert" className="text-sm text-destructive">
+                {exportError}
+              </p>
+            )}
+          </div>
+        )}
 
-        {isLoading ? (
+        <fieldset className="flex gap-2 border-b border-border px-5 py-3">
+          <legend className="sr-only">Invoice views</legend>
+          <button
+            type="button"
+            aria-pressed={view === "invoices"}
+            data-ocid="invoice.invoices_tab"
+            onClick={() => setView("invoices")}
+            className={`press rounded-full px-4 py-2 text-sm font-medium transition-smooth ${
+              view === "invoices"
+                ? "bg-primary/10 text-primary"
+                : "text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            Invoices
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === "khata"}
+            data-ocid="invoice.khata_tab"
+            onClick={() => setView("khata")}
+            className={`press rounded-full px-4 py-2 text-sm font-medium transition-smooth ${
+              view === "khata"
+                ? "bg-primary/10 text-primary"
+                : "text-muted-foreground hover:bg-muted"
+            }`}
+          >
+            Parties / Khata
+          </button>
+        </fieldset>
+
+        {view === "khata" ? (
+          isLoading ? (
+            <div className="space-y-3 p-5" aria-label="Loading party ledger">
+              {SKELETON_IDS.map((id) => (
+                <Skeleton key={id} className="h-20 w-full rounded-2xl" />
+              ))}
+            </div>
+          ) : isError ? (
+            <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+              <p role="alert" className="text-sm text-destructive">
+                Couldn’t load the party ledger.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full"
+                disabled={isFetching}
+                onClick={() => void refetch()}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : (
+            <PartyLedgerView invoices={invoices} />
+          )
+        ) : isLoading ? (
           <div data-ocid="invoice.loading_state" className="space-y-3 p-5">
             {SKELETON_IDS.map((id) => (
               <Skeleton key={id} className="h-12 w-full rounded-2xl" />
@@ -203,6 +309,152 @@ export function InvoiceList() {
           </p>
         )}
       </SurfaceCard>
+    </div>
+  );
+}
+
+function amountLines(amounts: PartyLedger["paid"]): string[] {
+  return LEDGER_CURRENCIES.filter((currency) => amounts[currency] !== 0n).map(
+    (currency) => `${currency} ${formatCents(amounts[currency], currency)}`,
+  );
+}
+
+function PartyLedgerView({ invoices }: { invoices: InvoiceSummary[] }) {
+  const ledger = buildLedger(invoices);
+  const [sharingParty, setSharingParty] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const sendStatement = async (party: PartyLedger) => {
+    setSharingParty(party.name);
+    setNotice(null);
+    setError(null);
+    const partyInvoices = invoices.filter(
+      (invoice) =>
+        (invoice.vendor.trim() || "Unknown vendor").toLocaleLowerCase() ===
+        party.name.toLocaleLowerCase(),
+    );
+    const details = partyInvoices
+      .map(
+        (invoice) =>
+          `${invoice.invoiceNumber} | ${invoice.invoiceDate || "No date"} | ${invoice.paymentStatus} | ${formatCents(invoice.total, invoice.currency)}`,
+      )
+      .join("\n");
+    const paid = amountLines(party.paid).join(", ") || "—";
+    const unpaid = amountLines(party.unpaid).join(", ") || "—";
+    const statement = [
+      `Pearly account statement — ${party.name}`,
+      `${party.invoiceCount} invoice${party.invoiceCount === 1 ? "" : "s"}`,
+      `Paid: ${paid}`,
+      `Outstanding (Udharo): ${unpaid}`,
+      "",
+      details,
+    ].join("\n");
+
+    try {
+      const result: ShareResult = await shareText(
+        `Statement for ${party.name}`,
+        statement,
+      );
+      if (result === "shared") setNotice(`Statement shared for ${party.name}.`);
+      if (result === "copied") setNotice("Statement copied to the clipboard.");
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not prepare this statement.",
+      );
+    } finally {
+      setSharingParty(null);
+    }
+  };
+
+  if (ledger.parties.length === 0) {
+    return (
+      <p className="px-6 py-12 text-center text-sm text-muted-foreground">
+        Parties appear here when you add invoices to your vault.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-3 p-4 sm:p-5">
+      <p className="px-1 text-sm text-muted-foreground">
+        Customer and supplier balances, grouped by the vendor name on each
+        invoice. Amounts in different currencies are kept separate.
+      </p>
+      {notice && (
+        <output className="block rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">
+          {notice}
+        </output>
+      )}
+      {error && (
+        <p
+          role="alert"
+          className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+        >
+          {error}
+        </p>
+      )}
+      <ul className="space-y-3">
+        {ledger.parties.map((party, index) => {
+          const paid = amountLines(party.paid);
+          const unpaid = amountLines(party.unpaid);
+          return (
+            <li
+              key={party.name.toLocaleLowerCase()}
+              data-ocid={`ledger.party.${index + 1}`}
+              className="glass animate-bubble-pop lift rounded-2xl p-4 sm:p-5"
+              style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate font-medium text-foreground">
+                    {party.name}
+                  </h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {party.invoiceCount} invoice
+                    {party.invoiceCount === 1 ? "" : "s"}
+                  </p>
+                  <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Paid</dt>
+                      <dd className="amount mt-0.5 text-foreground">
+                        {paid.length ? paid.join(" · ") : "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">
+                        Remaining unpaid · Udharo
+                      </dt>
+                      <dd className="amount mt-0.5 font-medium text-foreground">
+                        {unpaid.length ? unpaid.join(" · ") : "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-ocid={`ledger.statement_button.${index + 1}`}
+                  disabled={sharingParty === party.name}
+                  onClick={() => void sendStatement(party)}
+                  className="press shrink-0 rounded-full border bg-card text-foreground hover:bg-muted"
+                >
+                  {sharingParty === party.name ? (
+                    <Loader2
+                      className="size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  Send Statement
+                </Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

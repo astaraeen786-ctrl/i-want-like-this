@@ -6,7 +6,13 @@ import type {
   Id,
   Message,
 } from "@/types";
-import { askAssistant, conversationSummary } from "./aiAssistant";
+import {
+  CLOUD_AI_CONSENT_MESSAGE,
+  CLOUD_AI_UNAVAILABLE_MESSAGE,
+  OllamaUnavailableError,
+  askAssistant,
+  conversationSummary,
+} from "./aiAssistant";
 import { getVaultKey } from "./auth";
 import { decryptJson, encryptJson } from "./crypto";
 import {
@@ -15,6 +21,7 @@ import {
   putEncryptedRecord,
 } from "./db";
 import { listLocalInvoices } from "./localInvoices";
+import { askLocalVaultAgent } from "./localVaultAgent";
 import { getAppSettings } from "./settings";
 
 function recordId(id: Id): string {
@@ -91,13 +98,25 @@ export async function sendLocalAssistantMessage(
 
   const settings = await getAppSettings();
   const invoices = await listLocalInvoices();
-  const reply = await askAssistant(
-    normalized,
-    conversation.messages,
-    settings,
-    invoices,
-    replyLanguage,
-  );
+  let reply: string;
+  try {
+    reply = await askAssistant(
+      normalized,
+      conversation.messages,
+      settings,
+      invoices,
+      replyLanguage,
+    );
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : "";
+    const localOnlyFallback =
+      !settings.cloudApiKey.trim() &&
+      (cause instanceof OllamaUnavailableError ||
+        message === CLOUD_AI_UNAVAILABLE_MESSAGE ||
+        message === CLOUD_AI_CONSENT_MESSAGE);
+    if (!localOnlyFallback) throw cause;
+    reply = askLocalVaultAgent(normalized, invoices, replyLanguage);
+  }
   const createdAt = Date.now();
   const userMessage: Message = {
     id: crypto.randomUUID(),

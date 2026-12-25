@@ -51,6 +51,73 @@ function totalFromText(text: string): bigint {
   return candidates.at(-1) ?? 0n;
 }
 
+function amountForLabel(text: string, label: RegExp): bigint {
+  const amounts = text
+    .split(/\r?\n/)
+    .filter((line) => label.test(line))
+    .map(amountFromLine)
+    .filter((value): value is bigint => value !== null);
+  return amounts.at(-1) ?? 0n;
+}
+
+function lineItemsFromText(text: string): ExtractedInvoice["items"] {
+  const ignored =
+    /\b(subtotal|grand\s+total|amount\s+due|balance\s+due|total\s+due|invoice\s+total|total|tax|vat|discount)\b/i;
+  const rows: ExtractedInvoice["items"] = [];
+  const lines = text.split(/\r?\n/).map((line) => line.trim());
+  for (const line of lines) {
+    if (ignored.test(line)) continue;
+    const cells = line
+      .split(/\t+|\s{2,}|\|/)
+      .map((cell) => cell.trim())
+      .filter(Boolean);
+    if (cells.length < 3) continue;
+
+    const hasLineAmount = cells.length >= 4;
+    const quantityText = cells.at(hasLineAmount ? -3 : -2);
+    const quantityMatch = quantityText?.match(/^(\d+)$/);
+    const priceCell = cells.at(hasLineAmount ? -2 : -1);
+    const unitPrice = priceCell ? parseCents(priceCell) : null;
+    const description = cells
+      .slice(0, hasLineAmount ? -3 : -2)
+      .join(" ")
+      .trim();
+    if (!quantityMatch || unitPrice === null || !description) continue;
+
+    const quantity = BigInt(quantityMatch[1]);
+    rows.push({
+      description,
+      quantity,
+      unitPrice,
+      amount: quantity * unitPrice,
+    });
+  }
+  if (rows.length) return rows;
+
+  const headerIndex = lines.findIndex((line) =>
+    /\b(description|item|product|qty|quantity|unit\s*price|rate)\b/i.test(line),
+  );
+  if (headerIndex === -1) return rows;
+
+  for (let index = headerIndex + 1; index < lines.length - 2; index += 1) {
+    const description = lines[index];
+    if (!description || ignored.test(description)) continue;
+    const quantity = lines[index + 1]?.match(/^\d+$/)?.[0];
+    const unitPrice = parseCents(lines[index + 2] ?? "");
+    if (!quantity || unitPrice === null) continue;
+
+    const parsedQuantity = BigInt(quantity);
+    rows.push({
+      description,
+      quantity: parsedQuantity,
+      unitPrice,
+      amount: parsedQuantity * unitPrice,
+    });
+    index += /^\d[\d,]*(?:\.\d{1,2})?$/.test(lines[index + 3] ?? "") ? 3 : 2;
+  }
+  return rows;
+}
+
 function invoiceNumberFromText(text: string): string {
   const match = text.match(
     /^\s*(?:invoice\s*(?:no\.?|number)|bill\s*(?:no\.?|number)|inv)\s*[:#.-]?\s*([A-Z0-9][A-Z0-9/-]{1,})/im,
@@ -78,9 +145,9 @@ export function extractInvoiceFallback(text: string): ExtractedInvoice {
     invoiceNumber: invoiceNumberFromText(text),
     currency: currencyFromText(text),
     invoiceDate: invoiceDateFromText(text),
-    items: [],
-    tax: 0n,
-    discount: 0n,
+    items: lineItemsFromText(text),
+    tax: amountForLabel(text, /\b(?:tax|vat|gst)\b/i),
+    discount: amountForLabel(text, /\bdiscount\b/i),
     total: totalFromText(text),
   };
 }
