@@ -320,11 +320,7 @@ export default function AssistantPage() {
     ? "vault"
     : (assistantMode ??
       (settings?.aiProvider === "auto"
-        ? settings.allowRemoteInvoiceProcessing &&
-          settings.remoteInvoiceConsentEndpoint ===
-            configuredAiEndpoint(settings)
-          ? "live"
-          : "ollama"
+        ? "live"
         : settings?.aiProvider === "cloud"
           ? settings.cloudApiKey.trim() && settings.allowRemoteInvoiceProcessing
             ? "live"
@@ -390,61 +386,70 @@ export default function AssistantPage() {
               onReadAloud={handleReadAloud}
               onRetry={handleRetry}
             />
-            {(latestReply === OLLAMA_UNAVAILABLE_MESSAGE ||
-              latestReply === CLOUD_AI_UNAVAILABLE_MESSAGE ||
-              latestReply === CLOUD_AI_CONSENT_MESSAGE ||
-              errorMessage === OLLAMA_UNAVAILABLE_MESSAGE ||
-              errorMessage === CLOUD_AI_UNAVAILABLE_MESSAGE ||
-              errorMessage === CLOUD_AI_CONSENT_MESSAGE ||
-              (assistantMode === "vault" && isOnline) ||
-              (settings?.aiProvider === "auto" &&
-                isOnline &&
-                !settings.allowRemoteInvoiceProcessing)) && (
-              <Button
-                asChild
-                variant="outline"
-                data-ocid="assistant.settings_link"
-                className="mb-3 w-fit rounded-full"
-              >
-                <Link to="/settings">
-                  {settingsQuery.data?.aiProvider === "cloud" &&
-                  settingsQuery.data.cloudApiKey.trim()
-                    ? "Enable remote invoice processing in Settings to use cloud AI"
-                    : settingsQuery.data?.aiProvider === "auto"
-                      ? "Enable cloud AI in Settings (optional; API key not required)"
-                      : "On mobile? Add a free Gemini or Groq API key in Settings"}
-                </Link>
-              </Button>
-            )}
-
-            <div className="mb-3 flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                data-ocid="assistant.export_csv_action"
-                onClick={() => runRequestedAction("Export CSV")}
-                className="rounded-full"
-              >
-                Export CSV
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                data-ocid="assistant.whatsapp_action"
-                onClick={() => runRequestedAction("Share summary on WhatsApp")}
-                className="rounded-full"
-              >
-                Share summary on WhatsApp
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                data-ocid="assistant.email_action"
-                onClick={() => runRequestedAction("Email invoice summary")}
-                className="rounded-full"
-              >
-                Email summary
-              </Button>
+            <div className="mt-3 shrink-0 space-y-3">
+              {(latestReply === OLLAMA_UNAVAILABLE_MESSAGE ||
+                latestReply === CLOUD_AI_UNAVAILABLE_MESSAGE ||
+                latestReply === CLOUD_AI_CONSENT_MESSAGE ||
+                errorMessage === OLLAMA_UNAVAILABLE_MESSAGE ||
+                errorMessage === CLOUD_AI_UNAVAILABLE_MESSAGE ||
+                errorMessage === CLOUD_AI_CONSENT_MESSAGE ||
+                (assistantMode === "vault" && isOnline) ||
+                (settings?.aiProvider === "auto" &&
+                  isOnline &&
+                  Boolean(settings.cloudApiKey.trim()) &&
+                  (!settings.allowRemoteInvoiceProcessing ||
+                    settings.remoteInvoiceConsentEndpoint !==
+                      configuredAiEndpoint(settings)))) && (
+                <Button
+                  asChild
+                  variant="outline"
+                  data-ocid="assistant.settings_link"
+                  className="w-fit rounded-full"
+                >
+                  <Link to="/settings">
+                    {settingsQuery.data?.aiProvider === "cloud" &&
+                    settingsQuery.data.cloudApiKey.trim()
+                      ? "Enable remote invoice processing in Settings to use cloud AI"
+                      : settingsQuery.data?.aiProvider === "auto" &&
+                          settingsQuery.data.cloudApiKey.trim()
+                        ? "Enable remote invoice processing in Settings to use your BYOK key"
+                        : settingsQuery.data?.aiProvider === "auto"
+                          ? "Enable cloud AI in Settings (optional; API key not required)"
+                          : "On mobile? Add a free Gemini or Groq API key in Settings"}
+                  </Link>
+                </Button>
+              )}
+              <div className="flex flex-wrap gap-x-2 gap-y-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-ocid="assistant.export_csv_action"
+                  onClick={() => runRequestedAction("Export CSV")}
+                  className="rounded-full"
+                >
+                  Export CSV
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-ocid="assistant.whatsapp_action"
+                  onClick={() =>
+                    runRequestedAction("Share summary on WhatsApp")
+                  }
+                  className="rounded-full"
+                >
+                  Share summary on WhatsApp
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-ocid="assistant.email_action"
+                  onClick={() => runRequestedAction("Email invoice summary")}
+                  className="rounded-full"
+                >
+                  Email summary
+                </Button>
+              </div>
             </div>
 
             <Composer

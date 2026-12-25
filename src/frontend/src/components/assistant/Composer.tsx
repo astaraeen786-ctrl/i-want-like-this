@@ -26,7 +26,7 @@ export function Composer({
         event.preventDefault();
         if (canSend) onSubmit();
       }}
-      className="glass-strong sticky bottom-0 mt-3 rounded-bubble p-3"
+      className="glass-strong mt-3 shrink-0 rounded-bubble p-3"
     >
       <div className="flex items-end gap-2">
         <label htmlFor="assistant-composer-input" className="sr-only">

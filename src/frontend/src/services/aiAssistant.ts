@@ -231,14 +231,14 @@ async function requestJson(
   };
 
   if (settings.aiProvider === "auto") {
-    const hasCloudConsent =
+    const hasByokConsent =
       settings.allowRemoteInvoiceProcessing &&
       settings.remoteInvoiceConsentEndpoint === configuredAiEndpoint(settings);
-    if (isOnline() && hasCloudConsent) {
+    if (isOnline()) {
       try {
-        const builtInEndpoint = !settings.cloudApiKey.trim();
+        const useByok = Boolean(settings.cloudApiKey.trim()) && hasByokConsent;
         return {
-          content: await requestCloud(builtInEndpoint),
+          content: await requestCloud(!useByok),
           mode: "live",
         };
       } catch {
