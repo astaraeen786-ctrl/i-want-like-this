@@ -11,6 +11,7 @@ import {
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
   speak,
+  speechRecognitionFallbackNote,
   speechSupportNote,
   stopSpeaking,
   voiceOption,
@@ -48,11 +49,14 @@ export function VoiceControls({
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [liveMode, setLiveMode] = useState(false);
+  const [recognitionUnavailable, setRecognitionUnavailable] = useState(false);
+  const [fallbackMode, setFallbackMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const recognizerRef = useRef<Recognizer | null>(null);
   const finalTranscriptRef = useRef("");
   const lastSpokenReplyRef = useRef("");
+  const lastFallbackSpokenReplyRef = useRef("");
   const liveModeRef = useRef(false);
 
   const recognitionSupported = isSpeechRecognitionSupported();
@@ -74,6 +78,16 @@ export function VoiceControls({
         if (isFinal && transcript) finalTranscriptRef.current = transcript;
       },
       onError: (message) => {
+        if (message === "network" || message === "service-not-allowed") {
+          liveModeRef.current = false;
+          lastFallbackSpokenReplyRef.current = latestReply;
+          setRecognitionUnavailable(true);
+          setFallbackMode(true);
+          setLiveMode(false);
+          setError(null);
+          setIsListening(false);
+          return;
+        }
         const friendly = RECOGNITION_ERRORS[message];
         setError(friendly === undefined ? message : friendly);
         setIsListening(false);
@@ -91,7 +105,7 @@ export function VoiceControls({
     recognizerRef.current = recognizer;
     setIsListening(true);
     recognizer.start();
-  }, [language, onTranscript]);
+  }, [language, latestReply, onTranscript]);
 
   useEffect(() => {
     liveModeRef.current = liveMode;
@@ -125,6 +139,30 @@ export function VoiceControls({
       setIsSpeaking(true);
     }
   }, [language, latestReply, liveMode, startListening]);
+
+  useEffect(() => {
+    if (
+      !fallbackMode ||
+      !latestReply.trim() ||
+      latestReply === lastFallbackSpokenReplyRef.current
+    ) {
+      return;
+    }
+    lastFallbackSpokenReplyRef.current = latestReply;
+    if (
+      speak(
+        latestReply,
+        language,
+        () => setIsSpeaking(false),
+        (message) => {
+          setError(message);
+          setIsSpeaking(false);
+        },
+      )
+    ) {
+      setIsSpeaking(true);
+    }
+  }, [fallbackMode, language, latestReply]);
 
   const handleLiveModeToggle = useCallback(() => {
     const nextValue = !liveMode;
@@ -218,7 +256,11 @@ export function VoiceControls({
           data-ocid="assistant.voice.live_mode_toggle"
           aria-pressed={liveMode}
           onClick={handleLiveModeToggle}
-          disabled={!recognitionSupported || !synthesisSupported}
+          disabled={
+            !recognitionSupported ||
+            recognitionUnavailable ||
+            !synthesisSupported
+          }
           className={[
             "press inline-flex h-9 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60",
             liveMode
@@ -241,7 +283,7 @@ export function VoiceControls({
           type="button"
           data-ocid="assistant.voice.speak_button"
           onClick={handleSpeakToggle}
-          disabled={!recognitionSupported}
+          disabled={!recognitionSupported || recognitionUnavailable}
           aria-pressed={isListening}
           className={[
             "press inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-sm font-medium text-foreground shadow-subtle transition-smooth hover:bg-muted hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60",
@@ -320,14 +362,22 @@ export function VoiceControls({
         </div>
       )}
 
-      {(!recognitionSupported || !synthesisSupported) && (
+      {recognitionUnavailable ? (
+        <output
+          data-ocid="assistant.voice.fallback_note"
+          aria-live="polite"
+          className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-primary"
+        >
+          {speechRecognitionFallbackNote}
+        </output>
+      ) : !recognitionSupported || !synthesisSupported ? (
         <p
           data-ocid="assistant.voice.unsupported_note"
           className="text-xs text-muted-foreground"
         >
           {speechSupportNote}
         </p>
-      )}
+      ) : null}
 
       {error && (
         <p

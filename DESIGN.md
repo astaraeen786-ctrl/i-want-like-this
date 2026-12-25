@@ -141,10 +141,10 @@ Fraunces serif "Pearly" wordmark with a sapphire pearl dot, paired with plump 1.
 
 ## Voice Controls (inside composer)
 
-- Language selector: `Label` `Voice language` (`text-xs uppercase tracking-wider text-muted-foreground`) + shadcn `Select` (`rounded-xl glass-rim`) options exactly: `English`, `Nepali`, `Hindi`, `Maithili`.
+- Language selector: `Label` `Voice language` (`text-xs uppercase tracking-wider text-muted-foreground`) + shadcn `Select` (`rounded-xl glass-rim`) options: `English`, `Nepali`, `Hindi`, `Maithili`, `Malayalam`.
 - `Speak` button: secondary pill with `Mic` icon; while active becomes `Listening…` with `listening-pulse` + `Square`/`Stop` affordance; label toggles `Speak` → `Listening…` → `Stop`.
 - `Read aloud` on each assistant bubble: ghost text button `text-xs text-muted-foreground hover:text-foreground` with `Volume2` icon; while speaking label becomes `Stop reading` with `VolumeX`.
-- Note (`text-xs text-muted-foreground`): `Voice uses your browser's speech features. Maithili support depends on your browser.`
+- Note (`text-xs text-muted-foreground`): `Voice uses your browser's speech features. Maithili and Malayalam support depends on your browser.`
 
 ## My Details Screen (`/contact`, nav "My details")
 

@@ -119,12 +119,22 @@ export interface ConversationWithMessages {
 export interface AssistantTurn {
   userMessage: Message;
   assistantMessage: Message;
+  assistantMode?: "live" | "ollama" | "vault";
 }
 
 export interface ContactProfile {
+  name: string;
   phone: string;
   email: string;
   paymentQrDataUrl: string;
+  updatedAt: Timestamp;
+}
+
+export interface AssistantMemory {
+  preferredName: string;
+  language: string;
+  tone: string;
+  context: string[];
   updatedAt: Timestamp;
 }
 

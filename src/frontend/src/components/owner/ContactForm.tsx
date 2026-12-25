@@ -14,14 +14,17 @@ const FIELD_CLASS =
  * Contact details are entered and saved only in the encrypted local vault.
  */
 export function ContactForm({
+  initialName,
   initialPhone,
   initialEmail,
   initialPaymentQrDataUrl,
 }: {
+  initialName: string;
   initialPhone: string;
   initialEmail: string;
   initialPaymentQrDataUrl: string;
 }) {
+  const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
   const [email, setEmail] = useState(initialEmail);
   const [paymentQrDataUrl, setPaymentQrDataUrl] = useState(
@@ -33,7 +36,7 @@ export function ContactForm({
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    save.mutate({ phone, email, paymentQrDataUrl });
+    save.mutate({ name, phone, email, paymentQrDataUrl });
   };
 
   return (
@@ -43,6 +46,25 @@ export function ContactForm({
       className="space-y-4"
       noValidate
     >
+      <div className="space-y-2">
+        <Label
+          htmlFor="owner-name"
+          className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+        >
+          Your name
+        </Label>
+        <Input
+          id="owner-name"
+          data-ocid="contact.name_input"
+          type="text"
+          autoComplete="name"
+          maxLength={80}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          className={FIELD_CLASS}
+        />
+      </div>
+
       <div className="space-y-2">
         <Label
           htmlFor="owner-phone"

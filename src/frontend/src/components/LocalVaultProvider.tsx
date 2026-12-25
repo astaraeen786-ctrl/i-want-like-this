@@ -7,6 +7,7 @@ import {
   lockLocalVault,
   unlockLocalVault,
 } from "@/services/auth";
+import { saveLocalContact } from "@/services/localContacts";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   type ReactNode,
@@ -38,6 +39,7 @@ export function LocalVaultProvider({ children }: { children: ReactNode }) {
   const [unlocked, setUnlocked] = useState(false);
   const [passphrase, setPassphrase] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const [preferredName, setPreferredName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recoveryPhrase, setRecoveryPhrase] = useState<string | null>(null);
@@ -123,6 +125,7 @@ export function LocalVaultProvider({ children }: { children: ReactNode }) {
         const created = await createLocalVault(passphrase);
         setRecoveryPhrase(created.recoveryPhrase);
         setVaultExists(true);
+        await saveLocalContact("", "", "", preferredName);
       }
       setUnlocked(true);
       if (navigator.storage?.persist) {
@@ -199,6 +202,20 @@ export function LocalVaultProvider({ children }: { children: ReactNode }) {
                 value={passphrase}
               />
             </div>
+            {!vaultExists && (
+              <div className="space-y-2">
+                <Label htmlFor="vault-name">Your name</Label>
+                <Input
+                  autoComplete="name"
+                  data-ocid="auth.name_input"
+                  id="vault-name"
+                  maxLength={80}
+                  onChange={(event) => setPreferredName(event.target.value)}
+                  required
+                  value={preferredName}
+                />
+              </div>
+            )}
             {!vaultExists && (
               <div className="space-y-2">
                 <Label htmlFor="vault-passphrase-confirm">

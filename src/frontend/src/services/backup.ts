@@ -26,6 +26,7 @@ const ALLOWED_KINDS = new Set<RecordKind>([
   "contact",
   "settings",
   "conversation",
+  "assistant-memory",
 ]);
 
 interface SerializedCiphertext {

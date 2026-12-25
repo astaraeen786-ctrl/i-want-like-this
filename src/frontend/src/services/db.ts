@@ -10,7 +10,8 @@ export type RecordKind =
   | "invoice-file"
   | "contact"
   | "settings"
-  | "conversation";
+  | "conversation"
+  | "assistant-memory";
 
 export interface EncryptedRecord {
   id: string;

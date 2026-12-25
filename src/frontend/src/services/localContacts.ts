@@ -1,4 +1,5 @@
 import type { ContactProfile } from "@/types";
+import { getAssistantMemory, saveAssistantMemory } from "./assistantMemory";
 import { getVaultKey } from "./auth";
 import { decryptJson, encryptJson } from "./crypto";
 import { listEncryptedRecords, putEncryptedRecord } from "./db";
@@ -15,6 +16,7 @@ export async function getLocalContact(): Promise<ContactProfile | null> {
     getVaultKey(),
   );
   return {
+    name: typeof saved.name === "string" ? saved.name : "",
     phone: typeof saved.phone === "string" ? saved.phone : "",
     email: typeof saved.email === "string" ? saved.email : "",
     paymentQrDataUrl:
@@ -27,8 +29,10 @@ export async function saveLocalContact(
   phone: string,
   email: string,
   paymentQrDataUrl: string,
+  name = "",
 ): Promise<ContactProfile> {
   const contact: ContactProfile = {
+    name: name.trim(),
     phone,
     email,
     paymentQrDataUrl,
@@ -39,5 +43,7 @@ export async function saveLocalContact(
     kind: "contact",
     ciphertext: await encryptJson(contact, getVaultKey()),
   });
+  const memory = await getAssistantMemory();
+  await saveAssistantMemory({ ...memory, preferredName: contact.name });
   return contact;
 }

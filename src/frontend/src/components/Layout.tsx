@@ -1,7 +1,7 @@
 import { useLocalVault } from "@/components/LocalVaultProvider";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { Moon, Sun } from "lucide-react";
+import { Download, Moon, Sun } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 const NAV_LINKS = [
@@ -11,6 +11,20 @@ const NAV_LINKS = [
   { to: "/contact", label: "My details", ocid: "nav.contact_link" },
   { to: "/settings", label: "Settings", ocid: "nav.settings_link" },
 ] as const;
+
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
+
+let pendingInstallPrompt: InstallPromptEvent | null = null;
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    pendingInstallPrompt = event as InstallPromptEvent;
+    window.dispatchEvent(new Event("pearlyinstallpromptready"));
+  });
+}
 
 function LockVaultButton() {
   const { lock } = useLocalVault();
@@ -38,7 +52,24 @@ export function Layout({ children }: { children: ReactNode }) {
   });
   const navigate = useNavigate();
   const [moonMode, setMoonMode] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(
+    () => pendingInstallPrompt,
+  );
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    const handlePromptReady = () => setInstallPrompt(pendingInstallPrompt);
+    const handleInstalled = () => {
+      pendingInstallPrompt = null;
+      setInstallPrompt(null);
+    };
+    window.addEventListener("pearlyinstallpromptready", handlePromptReady);
+    window.addEventListener("appinstalled", handleInstalled);
+    return () => {
+      window.removeEventListener("pearlyinstallpromptready", handlePromptReady);
+      window.removeEventListener("appinstalled", handleInstalled);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", moonMode);
@@ -122,6 +153,22 @@ export function Layout({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="flex items-center gap-3">
+            {installPrompt && (
+              <button
+                type="button"
+                data-ocid="pwa.install_button"
+                onClick={async () => {
+                  await installPrompt.prompt();
+                  await installPrompt.userChoice;
+                  pendingInstallPrompt = null;
+                  setInstallPrompt(null);
+                }}
+                className="press inline-flex h-9 items-center gap-2 rounded-full bg-primary-gradient px-3 text-xs font-medium text-primary-foreground shadow-subtle transition-smooth hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                <Download className="size-4" aria-hidden="true" />
+                Install App
+              </button>
+            )}
             <button
               type="button"
               data-ocid="theme.toggle"

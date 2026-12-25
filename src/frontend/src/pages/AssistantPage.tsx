@@ -11,6 +11,7 @@ import {
   useDeleteConversation,
   useSendAssistantMessage,
 } from "@/hooks/useAssistant";
+import { useAppSettings } from "@/hooks/useSettings";
 import { buildInvoicesCsv, downloadCsv } from "@/lib/csv-export";
 import { formatCents } from "@/lib/money";
 import { speak, stopSpeaking } from "@/lib/speech";
@@ -26,9 +27,14 @@ import {
 import { shareFile, shareText } from "@/services/nativeShare";
 import type { Id, InvoiceSummary } from "@/types";
 import { Link } from "@tanstack/react-router";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-type SessionLanguage = "English" | "Hindi" | "Nepali" | "Maithili";
+type SessionLanguage =
+  | "English"
+  | "Hindi"
+  | "Nepali"
+  | "Maithili"
+  | "Malayalam";
 
 function requestedLanguage(text: string): SessionLanguage | null {
   const phrase = text.toLocaleLowerCase();
@@ -36,6 +42,8 @@ function requestedLanguage(text: string): SessionLanguage | null {
   if (/\b(?:nepali\s+ma|say\s+in\s+nepali)\b/.test(phrase)) return "Nepali";
   if (/\b(?:maithili\s+me|say\s+in\s+maithili)\b/.test(phrase))
     return "Maithili";
+  if (/\b(?:malayalam\s+me|say\s+in\s+malayalam)\b/.test(phrase))
+    return "Malayalam";
   if (/\benglish\b/.test(phrase)) return "English";
   return null;
 }
@@ -46,6 +54,7 @@ function voiceCodeFor(language: SessionLanguage): string {
     Hindi: "hi-IN",
     Nepali: "ne-NP",
     Maithili: "mai-IN",
+    Malayalam: "ml-IN",
   }[language];
 }
 
@@ -53,10 +62,12 @@ function languageForVoiceCode(code: string): SessionLanguage {
   if (code === "hi-IN") return "Hindi";
   if (code === "ne-NP") return "Nepali";
   if (code === "mai-IN") return "Maithili";
+  if (code === "ml-IN") return "Malayalam";
   return "English";
 }
 
 export default function AssistantPage() {
+  const settingsQuery = useAppSettings();
   const conversationsQuery = useConversations();
   const [activeId, setActiveId] = useState<Id | undefined>(undefined);
   const conversationQuery = useConversation(activeId);
@@ -72,10 +83,33 @@ export default function AssistantPage() {
     SessionLanguage | undefined
   >();
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(
+    () => typeof navigator === "undefined" || navigator.onLine,
+  );
+  const [assistantMode, setAssistantMode] = useState<
+    "live" | "ollama" | "vault" | null
+  >(null);
   const lastSentRef = useRef<string | null>(null);
 
   const conversations = conversationsQuery.data ?? [];
   const messages = conversationQuery.data?.messages ?? [];
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      setAssistantMode(null);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setAssistantMode("vault");
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   const latestReply = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
@@ -99,7 +133,8 @@ export default function AssistantPage() {
           replyLanguage === "English" ||
           replyLanguage === "Hindi" ||
           replyLanguage === "Nepali" ||
-          replyLanguage === "Maithili"
+          replyLanguage === "Maithili" ||
+          replyLanguage === "Malayalam"
             ? replyLanguage
             : undefined;
         if (voiceLanguage) setSessionLanguage(voiceLanguage);
@@ -113,11 +148,12 @@ export default function AssistantPage() {
           conversationId = created.id;
           setActiveId(created.id);
         }
-        await sendMessage.mutateAsync({
+        const turn = await sendMessage.mutateAsync({
           conversationId,
           content,
           replyLanguage: languageForReply,
         });
+        setAssistantMode(turn.assistantMode ?? null);
       } catch (error) {
         setErrorMessage(
           error instanceof Error
@@ -278,14 +314,38 @@ export default function AssistantPage() {
   );
 
   const isPending = sendMessage.isPending || createConversation.isPending;
+  const mode = !isOnline
+    ? "vault"
+    : (assistantMode ??
+      (settingsQuery.data?.aiProvider === "cloud"
+        ? settingsQuery.data.cloudApiKey.trim() &&
+          settingsQuery.data.allowRemoteInvoiceProcessing
+          ? "live"
+          : "vault"
+        : "ollama"));
+  const modeLabel =
+    mode === "live"
+      ? "Live AI Online"
+      : mode === "ollama"
+        ? "Local Ollama"
+        : "Offline Vault Mode";
 
   return (
     <PageContainer>
       <div data-ocid="assistant.page" className="space-y-6">
         <header className="animate-fade-rise-lg space-y-1">
-          <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground">
-            Assistant
-          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground">
+              Assistant
+            </h1>
+            <output
+              data-ocid="assistant.ai_status"
+              aria-live="polite"
+              className="rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-medium text-primary"
+            >
+              {modeLabel}
+            </output>
+          </div>
           <p className="text-sm text-muted-foreground">
             Ask anything about your business.
           </p>
@@ -328,7 +388,8 @@ export default function AssistantPage() {
               latestReply === CLOUD_AI_CONSENT_MESSAGE ||
               errorMessage === OLLAMA_UNAVAILABLE_MESSAGE ||
               errorMessage === CLOUD_AI_UNAVAILABLE_MESSAGE ||
-              errorMessage === CLOUD_AI_CONSENT_MESSAGE) && (
+              errorMessage === CLOUD_AI_CONSENT_MESSAGE ||
+              (assistantMode === "vault" && isOnline)) && (
               <Button
                 asChild
                 variant="outline"
@@ -336,7 +397,10 @@ export default function AssistantPage() {
                 className="mb-3 w-fit rounded-full"
               >
                 <Link to="/settings">
-                  On mobile? Add a free Gemini or Groq API key in Settings
+                  {settingsQuery.data?.aiProvider === "cloud" &&
+                  settingsQuery.data.cloudApiKey.trim()
+                    ? "Enable remote invoice processing in Settings to use cloud AI"
+                    : "On mobile? Add a free Gemini or Groq API key in Settings"}
                 </Link>
               </Button>
             )}

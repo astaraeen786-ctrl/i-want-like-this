@@ -1,4 +1,5 @@
 import type {
+  AssistantMemory,
   AssistantTurn,
   Conversation,
   ConversationSummary,
@@ -13,6 +14,7 @@ import {
   askAssistant,
   conversationSummary,
 } from "./aiAssistant";
+import { getAssistantMemory, saveAssistantMemory } from "./assistantMemory";
 import { getVaultKey } from "./auth";
 import { decryptJson, encryptJson } from "./crypto";
 import {
@@ -20,6 +22,7 @@ import {
   listEncryptedRecords,
   putEncryptedRecord,
 } from "./db";
+import { getLocalContact, saveLocalContact } from "./localContacts";
 import {
   filterInvoicesByActiveHistoryDate,
   listLocalInvoices,
@@ -101,24 +104,126 @@ export async function sendLocalAssistantMessage(
 
   const settings = await getAppSettings();
   const invoices = filterInvoicesByActiveHistoryDate(await listLocalInvoices());
-  let reply: string;
-  try {
-    reply = await askAssistant(
-      normalized,
-      conversation.messages,
-      settings,
-      invoices,
-      replyLanguage,
+  const [storedMemory, contact] = await Promise.all([
+    getAssistantMemory(),
+    getLocalContact(),
+  ]);
+  let memory: AssistantMemory = {
+    ...storedMemory,
+    preferredName: storedMemory.preferredName || contact?.name || "",
+  };
+  const rejectedName =
+    /\b(?:i am|i['’]m)\s+not\s+[\p{L}\p{M}][\p{L}\p{M}'’-]*/iu.test(normalized);
+  const correctedName = normalized.match(
+    /\b(?:my name is|i am|i['’]m)\s+(?!not\b)([\p{L}\p{M}][\p{L}\p{M}'’-]*(?:\s+[\p{L}\p{M}][\p{L}\p{M}'’-]*){0,2})/iu,
+  )?.[1];
+  if (correctedName) {
+    const name = correctedName.trim().slice(0, 80);
+    memory = { ...memory, preferredName: name };
+    await saveAssistantMemory(memory);
+    await saveLocalContact(
+      contact?.phone ?? "",
+      contact?.email ?? "",
+      contact?.paymentQrDataUrl ?? "",
+      name,
     );
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : "";
-    const localOnlyFallback =
-      !settings.cloudApiKey.trim() &&
-      (cause instanceof OllamaUnavailableError ||
+    const createdAt = Date.now();
+    const userMessage: Message = {
+      id: crypto.randomUUID(),
+      conversationId,
+      content: normalized,
+      createdAt,
+      role: "user",
+    };
+    const assistantMessage: Message = {
+      id: crypto.randomUUID(),
+      conversationId,
+      content: `I’m sorry about that, ${name} — I’ll use ${name} from now on.`,
+      createdAt: Date.now(),
+      role: "assistant",
+    };
+    const messages = [...conversation.messages, userMessage, assistantMessage];
+    await saveConversation({
+      conversation: conversationSummary(conversation.conversation, messages),
+      messages,
+    });
+    return { userMessage, assistantMessage };
+  }
+  if (rejectedName) {
+    const createdAt = Date.now();
+    const userMessage: Message = {
+      id: crypto.randomUUID(),
+      conversationId,
+      content: normalized,
+      createdAt,
+      role: "user",
+    };
+    const assistantMessage: Message = {
+      id: crypto.randomUUID(),
+      conversationId,
+      content: "I’m sorry about that. What name would you like me to use?",
+      createdAt: Date.now(),
+      role: "assistant",
+    };
+    const messages = [...conversation.messages, userMessage, assistantMessage];
+    await saveConversation({
+      conversation: conversationSummary(conversation.conversation, messages),
+      messages,
+    });
+    return { userMessage, assistantMessage };
+  }
+
+  const languagePreference = normalized.match(
+    /\b(?:i prefer|please use|speak to me in|reply in)\s+(English|Hindi|Nepali|Maithili|Malayalam)\b/i,
+  )?.[1];
+  const context =
+    /\b(?:remember that|i prefer|my business|i run|i own|we run)\b/i.test(
+      normalized,
+    )
+      ? normalized.slice(0, 180)
+      : null;
+  memory = {
+    ...memory,
+    language: languagePreference ?? memory.language,
+    tone: /\b(?:casual|relaxed|friendly)\b/i.test(normalized)
+      ? "warm, relaxed, respectful, and concise"
+      : /\b(?:formal|professional)\b/i.test(normalized)
+        ? "warm, professional, respectful, and concise"
+        : memory.tone,
+    context: context
+      ? [...memory.context.filter((entry) => entry !== context), context].slice(
+          -8,
+        )
+      : memory.context,
+  };
+  await saveAssistantMemory(memory);
+  let reply: string;
+  let assistantMode: "live" | "ollama" | "vault" = "vault";
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    reply = askLocalVaultAgent(normalized, invoices, replyLanguage, memory);
+  } else {
+    try {
+      reply = await askAssistant(
+        normalized,
+        conversation.messages,
+        settings,
+        invoices,
+        replyLanguage,
+        memory,
+      );
+      assistantMode = settings.aiProvider === "cloud" ? "live" : "ollama";
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "";
+      const canUseLocalVault =
+        settings.aiProvider === "ollama" ||
+        cause instanceof OllamaUnavailableError ||
         message === CLOUD_AI_UNAVAILABLE_MESSAGE ||
-        message === CLOUD_AI_CONSENT_MESSAGE);
-    if (!localOnlyFallback) throw cause;
-    reply = askLocalVaultAgent(normalized, invoices, replyLanguage);
+        message === CLOUD_AI_CONSENT_MESSAGE ||
+        /could not connect|took too long to respond/i.test(message);
+      if (!canUseLocalVault) throw cause;
+      reply = askLocalVaultAgent(normalized, invoices, replyLanguage, memory);
+      assistantMode = "vault";
+    }
   }
   const createdAt = Date.now();
   const userMessage: Message = {
@@ -144,5 +249,5 @@ export async function sendLocalAssistantMessage(
     conversation: updatedConversation,
     messages,
   });
-  return { userMessage, assistantMessage };
+  return { userMessage, assistantMessage, assistantMode };
 }

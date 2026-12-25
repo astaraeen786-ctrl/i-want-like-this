@@ -16,6 +16,7 @@ export const VOICE_LANGUAGES: VoiceLanguage[] = [
   { code: "en-US", label: "English", assistantLanguage: "English" },
   { code: "ne-NP", label: "Nepali", assistantLanguage: "Nepali" },
   { code: "hi-IN", label: "Hindi", assistantLanguage: "Hindi" },
+  { code: "ml-IN", label: "Malayalam", assistantLanguage: "Malayalam" },
   {
     code: "mai-IN",
     label: "Maithili",
@@ -33,7 +34,9 @@ export function voiceOption(code: string): VoiceLanguage {
 
 /** Explains that voice relies on the browser and Maithili support varies. */
 export const speechSupportNote =
-  "Voice uses your browser's speech features. Maithili support depends on your browser.";
+  "Voice uses your browser's speech features. Maithili and Malayalam support depends on your browser.";
+export const speechRecognitionFallbackNote =
+  "Use Chrome/Edge or your keyboard mic (Win+H / Gboard) to speak; Pearly speaks every reply aloud";
 
 /* ------------------------------------------------------------------ */
 /* Minimal Web Speech typings (not in the standard DOM lib).          */
@@ -177,6 +180,60 @@ export function isSpeechSynthesisSupported(): boolean {
   return typeof window !== "undefined" && !!speechWindow()?.speechSynthesis;
 }
 
+function cleanForSpeech(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/[`*_>#~]/g, "")
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/[\p{S}\p{C}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function rankedVoice(voices: SpeechSynthesisVoice[], language: string) {
+  const exactLanguage = language.toLowerCase();
+  const languagePrefix = exactLanguage.slice(0, 2);
+  const naturalVoiceNames =
+    /\b(?:natural|neural|online|google|microsoft|aria|ava|swara|neerja|enhanced)\b/i;
+  const harshVoiceNames = /\b(?:espeak|compact|robotic|legacy)\b/i;
+  return voices
+    .filter((voice) => voice.lang.toLowerCase().startsWith(languagePrefix))
+    .map((voice) => {
+      let score =
+        voice.lang.toLowerCase() === exactLanguage
+          ? 100
+          : voice.lang.toLowerCase().startsWith(languagePrefix)
+            ? 50
+            : 0;
+      if (naturalVoiceNames.test(`${voice.name} ${voice.voiceURI}`))
+        score += 60;
+      if (harshVoiceNames.test(`${voice.name} ${voice.voiceURI}`)) score -= 100;
+      if (voice.default) score += 1;
+      return { voice, score };
+    })
+    .sort((left, right) => right.score - left.score)[0]?.voice;
+}
+
+function sentenceChunks(text: string): string[] {
+  const sentences = text.match(/[^.!?।]+[.!?।]*/gu) ?? [text];
+  const chunks: string[] = [];
+  let chunk = "";
+  for (const sentence of sentences) {
+    const next = `${chunk} ${sentence}`.trim();
+    if (chunk && next.length > 220) {
+      chunks.push(chunk);
+      chunk = sentence.trim();
+    } else {
+      chunk = next;
+    }
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks;
+}
+
+let pendingChunkTimer: number | null = null;
+
 /** Speak `text` in `lang`; cancels any in-progress utterance first. */
 export function speak(
   text: string,
@@ -186,49 +243,76 @@ export function speak(
 ): boolean {
   const synth = speechWindow()?.speechSynthesis;
   if (!synth || !text.trim()) return false;
+  if (pendingChunkTimer !== null) {
+    window.clearTimeout(pendingChunkTimer);
+    pendingChunkTimer = null;
+  }
   synth.cancel();
-  const spokenText = text.replace(/[*#`]/g, "").replace(/\s+/g, " ").trim();
+  const spokenText = cleanForSpeech(text);
   if (!spokenText) return false;
-  const utterance = new SpeechSynthesisUtterance(spokenText);
+  const chunks = sentenceChunks(spokenText);
   const voiceLanguage = voiceOption(lang).code;
-  utterance.lang = voiceLanguage;
+  let voice: SpeechSynthesisVoice | undefined;
   try {
     const voices = synth.getVoices();
-    const matchingVoice =
-      voices.find(
-        (voice) => voice.lang.toLowerCase() === voiceLanguage.toLowerCase(),
-      ) ??
-      voices.find((voice) =>
-        voice.lang
-          .toLowerCase()
-          .startsWith(voiceLanguage.slice(0, 2).toLowerCase()),
-      );
-    if (matchingVoice) utterance.voice = matchingVoice;
+    voice =
+      rankedVoice(voices, voiceLanguage) ??
+      (voiceLanguage === "mai-IN" ? rankedVoice(voices, "hi-IN") : undefined);
   } catch {
-    // Browser has no voice registry; use the default system voice.
+    voice = undefined;
   }
   let finished = false;
+  let chunkIndex = 0;
   const finish = () => {
     if (finished) return;
     finished = true;
     onFinished?.();
   };
-  utterance.onend = finish;
-  utterance.onerror = (event) => {
-    finish();
-    onError?.(
-      event.error === "network"
-        ? "Speech audio could not load. Check your connection or try an installed voice."
-        : "Speech could not be played. Please try again.",
-    );
+  const speakNext = () => {
+    if (finished) return;
+    const chunk = chunks[chunkIndex];
+    if (!chunk) {
+      finish();
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(chunk);
+    utterance.lang = voiceLanguage;
+    utterance.rate = 0.98;
+    utterance.pitch = 1.02;
+    if (voice) utterance.voice = voice;
+    utterance.onend = () => {
+      chunkIndex += 1;
+      if (chunkIndex < chunks.length) {
+        pendingChunkTimer = window.setTimeout(() => {
+          pendingChunkTimer = null;
+          speakNext();
+        }, 180);
+      } else {
+        finish();
+      }
+    };
+    utterance.onerror = (event) => {
+      finish();
+      if (event.error === "canceled" || event.error === "interrupted") return;
+      onError?.(
+        event.error === "network"
+          ? "Speech audio could not load. Check your connection or try an installed voice."
+          : "Speech could not be played. Please try again.",
+      );
+    };
+    try {
+      synth.speak(utterance);
+    } catch {
+      finish();
+      onError?.(
+        "Speech is unavailable while offline. You can continue using text.",
+      );
+    }
   };
   try {
-    synth.speak(utterance);
+    speakNext();
   } catch {
     finish();
-    onError?.(
-      "Speech is unavailable while offline. You can continue using text.",
-    );
     return false;
   }
   return true;
@@ -236,5 +320,9 @@ export function speak(
 
 /** Stop any in-progress speech. */
 export function stopSpeaking(): void {
+  if (pendingChunkTimer !== null) {
+    window.clearTimeout(pendingChunkTimer);
+    pendingChunkTimer = null;
+  }
   speechWindow()?.speechSynthesis?.cancel();
 }

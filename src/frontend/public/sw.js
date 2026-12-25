@@ -1,9 +1,12 @@
-const CACHE_NAME = "pearly-shell-v5";
+const CACHE_NAME = "pearly-shell-v6";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/manifest.webmanifest",
   "/pearly-icon.svg",
+  "/icon.svg",
+  "/icon-192.png",
+  "/icon-512.png",
   "/pdf.worker.min.mjs",
 ];
 

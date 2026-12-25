@@ -24,7 +24,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   cloudProvider: "gemini",
   cloudApiKey: "",
   ollamaEndpoint: "http://localhost:11434/api/chat",
-  ollamaModel: "qwen2.5:7b",
+  ollamaModel: "qwen2.5:3b",
   allowRemoteInvoiceProcessing: false,
   remoteInvoiceConsentEndpoint: null,
   invoicesSinceLastBackup: 0,

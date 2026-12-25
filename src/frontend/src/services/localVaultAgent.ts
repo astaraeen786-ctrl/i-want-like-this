@@ -1,5 +1,5 @@
 import { formatCents } from "@/lib/money";
-import type { InvoiceSummary } from "@/types";
+import type { AssistantMemory, InvoiceSummary } from "@/types";
 import { LEDGER_CURRENCIES, buildLedger } from "./ledger";
 
 type AgentLanguage = "English" | "Hindi" | "Nepali" | "Maithili";
@@ -49,8 +49,13 @@ export function askLocalVaultAgent(
   question: string,
   invoices: InvoiceSummary[],
   requestedLanguage?: string,
+  memory?: AssistantMemory,
 ): string {
-  const language = responseLanguage(question, requestedLanguage);
+  const language = responseLanguage(
+    question,
+    requestedLanguage ?? memory?.language,
+  );
+  const preferredName = memory?.preferredName.trim().split(/\s+/)[0];
   const lower = question.toLocaleLowerCase();
   const ledger = buildLedger(invoices);
   const paidCount = invoices.filter(
@@ -81,6 +86,19 @@ export function askLocalVaultAgent(
       return sameReference || sameVendorDateTotal;
     }),
   );
+  const hasHighSpendingOutlier = LEDGER_CURRENCIES.some((currency) => {
+    const amounts = invoices
+      .filter((invoice) => invoice.currency === currency)
+      .map((invoice) => invoice.total);
+    if (amounts.length < 3) return false;
+    const largest = amounts.reduce((max, amount) =>
+      amount > max ? amount : max,
+    );
+    const average =
+      amounts.reduce((sum, amount) => sum + amount, 0n) /
+      BigInt(amounts.length);
+    return average > 0n && largest >= average * 2n;
+  });
   const draftCount = invoices.filter(
     (invoice) => invoice.paymentStatus === "draft",
   ).length;
@@ -134,6 +152,18 @@ export function askLocalVaultAgent(
   const mentionedParty = ledger.parties.find((party) =>
     lower.includes(party.name.toLocaleLowerCase()),
   );
+  if (
+    /\b(?:what do you remember|what have you remembered|what do you know about me)\b/i.test(
+      question,
+    )
+  ) {
+    const remembered = memory?.context.length
+      ? ` I remember: ${memory.context.join("; ")}.`
+      : "";
+    return preferredName
+      ? `I remember your name is ${preferredName}.${remembered}`
+      : `I haven’t saved any personal context yet.${remembered}`;
+  }
 
   if (language === "Hindi") {
     if (asksReminder) {
@@ -167,9 +197,12 @@ export function askLocalVaultAgent(
     const notices = [
       hasPossibleDuplicate ? "मुझे एक संभावित डुप्लिकेट बिल दिखा।" : "",
       hasMathMismatch ? "एक बिल का कुल हिसाब दोबारा जाँचना चाहिए।" : "",
+      hasHighSpendingOutlier
+        ? "एक बिल आपके बाकी बिलों से काफ़ी बड़ा है—इसे देख लेना ठीक रहेगा।"
+        : "",
       unpaid.length > 0 ? "कुछ बिल अभी भुगतान के लिए बाकी हैं।" : "",
     ].filter(Boolean);
-    return `नमस्ते! मैं आपके बिल और रोज़मर्रा के व्यवसाय के काम में मदद के लिए यहाँ हूँ।${notices.length ? ` ${notices.join(" ")}` : ""}`;
+    return `नमस्ते${preferredName ? `, ${preferredName}` : ""}! मैं आपके बिल और रोज़मर्रा के व्यवसाय के काम में मदद के लिए यहाँ हूँ।${notices.length ? ` ${notices.join(" ")}` : ""}`;
   }
 
   if (language === "Nepali") {
@@ -204,9 +237,10 @@ export function askLocalVaultAgent(
     const notices = [
       hasPossibleDuplicate ? "एउटा बिल दोहोरिएको हुन सक्छ।" : "",
       hasMathMismatch ? "एउटा बिलको हिसाब फेरि जाँच गर्नुपर्छ।" : "",
+      hasHighSpendingOutlier ? "एउटा बिल अरूभन्दा धेरै ठूलो छ—एकपटक हेर्नुहोस्।" : "",
       unpaid.length > 0 ? "केही बिलको भुक्तानी बाँकी छ।" : "",
     ].filter(Boolean);
-    return `नमस्कार! म तपाईंका बिल र दैनिक व्यवसायका काममा सहयोग गर्न यहाँ छु।${notices.length ? ` ${notices.join(" ")}` : ""}`;
+    return `नमस्कार${preferredName ? `, ${preferredName}` : ""}! म तपाईंका बिल र दैनिक व्यवसायका काममा सहयोग गर्न यहाँ छु।${notices.length ? ` ${notices.join(" ")}` : ""}`;
   }
 
   if (language === "Maithili") {
@@ -241,9 +275,10 @@ export function askLocalVaultAgent(
     const notices = [
       hasPossibleDuplicate ? "एकटा बिल दोहरायल भ' सकैत अछि।" : "",
       hasMathMismatch ? "एकटा बिलक हिसाब फेर जाँचबाक चाही।" : "",
+      hasHighSpendingOutlier ? "एकटा बिल बाकी बिलसँ बहुत पैघ अछि—एक बेर देखू।" : "",
       unpaid.length > 0 ? "किछु बिलक भुगतान बाकी अछि।" : "",
     ].filter(Boolean);
-    return `नमस्कार! हम अहाँक बिल आ रोजक व्यवसायिक काजमे मदद करबाक लेल एतय छी।${notices.length ? ` ${notices.join(" ")}` : ""}`;
+    return `नमस्कार${preferredName ? `, ${preferredName}` : ""}! हम अहाँक बिल आ रोजक व्यवसायिक काजमे मदद करबाक लेल एतय छी।${notices.length ? ` ${notices.join(" ")}` : ""}`;
   }
 
   if (asksLargest) {
@@ -284,7 +319,10 @@ export function askLocalVaultAgent(
   const notices = [
     hasPossibleDuplicate ? "I noticed a possible duplicate invoice." : "",
     hasMathMismatch ? "One invoice's math needs another look." : "",
+    hasHighSpendingOutlier
+      ? "One invoice is much larger than the others—worth a quick look."
+      : "",
     unpaid.length > 0 ? "Some invoices are still marked unpaid." : "",
   ].filter(Boolean);
-  return `Hello! I’m here to help with your invoices and day-to-day business tasks. What would you like to work on.${notices.length ? ` ${notices.join(" ")}` : ""}`;
+  return `Hello${preferredName ? `, ${preferredName}` : ""}! I’m here to help with your invoices and day-to-day business tasks. What would you like to work on.${notices.length ? ` ${notices.join(" ")}` : ""}`;
 }
