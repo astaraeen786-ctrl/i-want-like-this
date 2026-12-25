@@ -40,6 +40,7 @@ export function LocalVaultProvider({ children }: { children: ReactNode }) {
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recoveryPhrase, setRecoveryPhrase] = useState<string | null>(null);
 
   useEffect(() => {
     return () => lockLocalVault();
@@ -119,10 +120,18 @@ export function LocalVaultProvider({ children }: { children: ReactNode }) {
       if (vaultExists) {
         await unlockLocalVault(passphrase);
       } else {
-        await createLocalVault(passphrase);
+        const created = await createLocalVault(passphrase);
+        setRecoveryPhrase(created.recoveryPhrase);
         setVaultExists(true);
       }
       setUnlocked(true);
+      if (navigator.storage?.persist) {
+        try {
+          await navigator.storage.persist();
+        } catch {
+          // Best-effort protection against browser eviction.
+        }
+      }
       setPassphrase("");
       setConfirmation("");
     } catch (cause) {
@@ -240,6 +249,38 @@ export function LocalVaultProvider({ children }: { children: ReactNode }) {
 
   return (
     <LocalVaultContext.Provider value={{ lock }}>
+      {recoveryPhrase ? (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/90 p-5 backdrop-blur-xl">
+          <dialog
+            open
+            aria-modal="true"
+            aria-labelledby="recovery-title"
+            className="glass-strong w-full max-w-lg rounded-bubble p-6 sm:p-8"
+          >
+            <h2
+              id="recovery-title"
+              className="font-display text-xl font-semibold"
+            >
+              Save your 12-word recovery phrase
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              This is shown once. It can reset your passphrase without deleting
+              vault data.
+            </p>
+            <output className="amount mt-5 block rounded-2xl border border-primary/25 bg-primary/10 p-4 text-center text-sm font-semibold leading-7 text-foreground">
+              {recoveryPhrase}
+            </output>
+            <Button
+              type="button"
+              data-ocid="auth.recovery_confirm"
+              onClick={() => setRecoveryPhrase(null)}
+              className="mt-5 w-full rounded-full bg-primary-gradient text-primary-foreground"
+            >
+              I saved my recovery phrase
+            </Button>
+          </dialog>
+        </div>
+      ) : null}
       {children}
     </LocalVaultContext.Provider>
   );

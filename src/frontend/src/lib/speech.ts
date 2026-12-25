@@ -190,7 +190,23 @@ export function speak(
   const spokenText = text.replace(/[*#`]/g, "").replace(/\s+/g, " ").trim();
   if (!spokenText) return false;
   const utterance = new SpeechSynthesisUtterance(spokenText);
-  utterance.lang = voiceOption(lang).code;
+  const voiceLanguage = voiceOption(lang).code;
+  utterance.lang = voiceLanguage;
+  try {
+    const voices = synth.getVoices();
+    const matchingVoice =
+      voices.find(
+        (voice) => voice.lang.toLowerCase() === voiceLanguage.toLowerCase(),
+      ) ??
+      voices.find((voice) =>
+        voice.lang
+          .toLowerCase()
+          .startsWith(voiceLanguage.slice(0, 2).toLowerCase()),
+      );
+    if (matchingVoice) utterance.voice = matchingVoice;
+  } catch {
+    // Browser has no voice registry; use the default system voice.
+  }
   let finished = false;
   const finish = () => {
     if (finished) return;
@@ -206,7 +222,15 @@ export function speak(
         : "Speech could not be played. Please try again.",
     );
   };
-  synth.speak(utterance);
+  try {
+    synth.speak(utterance);
+  } catch {
+    finish();
+    onError?.(
+      "Speech is unavailable while offline. You can continue using text.",
+    );
+    return false;
+  }
   return true;
 }
 

@@ -13,6 +13,49 @@
 
 const decoder = new TextDecoder("latin1");
 
+export async function extractPdfScanImages(
+  file: File,
+  maximumPages = 3,
+): Promise<string[]> {
+  try {
+    const pdfjs = await import("pdfjs-dist");
+    pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+    const data = new Uint8Array(await file.arrayBuffer());
+    const document = await pdfjs.getDocument({ data }).promise;
+    const images: string[] = [];
+    for (
+      let pageNumber = 1;
+      pageNumber <= Math.min(document.numPages, maximumPages);
+      pageNumber += 1
+    ) {
+      const page = await document.getPage(pageNumber);
+      const viewport = page.getViewport({ scale: 1.5 });
+      const canvas = window.document.createElement("canvas");
+      const context = canvas.getContext("2d", { alpha: false });
+      if (!context) continue;
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({ canvas, canvasContext: context, viewport }).promise;
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+      for (let index = 0; index < pixels.data.length; index += 4) {
+        const gray =
+          pixels.data[index] * 0.299 +
+          pixels.data[index + 1] * 0.587 +
+          pixels.data[index + 2] * 0.114;
+        const enhanced = Math.max(0, Math.min(255, (gray - 128) * 1.35 + 128));
+        pixels.data[index] = enhanced;
+        pixels.data[index + 1] = enhanced;
+        pixels.data[index + 2] = enhanced;
+      }
+      context.putImageData(pixels, 0, 0);
+      images.push(canvas.toDataURL("image/jpeg", 0.72));
+    }
+    return images;
+  } catch {
+    return [];
+  }
+}
+
 export function sanitizePdfText(text: string): string {
   const withoutMarkup = text
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, " ")

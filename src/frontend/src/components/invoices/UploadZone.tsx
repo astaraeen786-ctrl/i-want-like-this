@@ -10,7 +10,7 @@ import {
   Loader2,
   Upload,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const PHASE_LABEL: Record<string, string> = {
   reading: "Reading PDF on this device…",
@@ -18,9 +18,13 @@ const PHASE_LABEL: Record<string, string> = {
   saving: "Encrypting and saving locally…",
 };
 
-function isPdf(file: File): boolean {
+function isSupportedInvoiceFile(file: File): boolean {
   return (
-    file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
+    file.type === "application/pdf" ||
+    file.name.toLowerCase().endsWith(".pdf") ||
+    file.type === "image/jpeg" ||
+    file.type === "image/png" ||
+    file.type === "image/webp"
   );
 }
 
@@ -33,14 +37,22 @@ export function UploadZone() {
   const [created, setCreated] = useState<Invoice[]>([]);
   const { uploadPdf, state, isPending, error, warning, reset } =
     useUploadInvoicePdf();
+  useEffect(() => {
+    const consume = (event: Event) => {
+      const file = (event as CustomEvent<File>).detail;
+      if (file) void start([file]);
+    };
+    window.addEventListener("pearly-share-target", consume);
+    return () => window.removeEventListener("pearly-share-target", consume);
+  }, []);
 
   const start = async (files: File[]) => {
     if (startingRef.current || isPending || files.length === 0) return;
     setLocalError(null);
     setCreated([]);
     reset();
-    if (files.some((file) => !isPdf(file))) {
-      setLocalError("Only PDF invoices are accepted.");
+    if (files.some((file) => !isSupportedInvoiceFile(file))) {
+      setLocalError("Only PDF or receipt image files are accepted.");
       return;
     }
     startingRef.current = true;
@@ -85,7 +97,7 @@ export function UploadZone() {
       <input
         ref={inputRef}
         type="file"
-        accept=".pdf,application/pdf"
+        accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
         multiple
         className="sr-only"
         data-ocid="upload.input"

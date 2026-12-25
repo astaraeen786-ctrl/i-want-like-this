@@ -324,10 +324,24 @@ export default function InvoiceReviewPage() {
       candidate.total === totalCents;
     return sameReference || sameVendorDateTotal;
   });
+  const taxBasisPoints = subtotal > 0n ? (taxCents * 10000n) / subtotal : 0n;
+  const regionalSlabs =
+    draft?.currency === "NPR"
+      ? [1300n]
+      : draft?.currency === "INR"
+        ? [0n, 500n, 1200n, 1800n, 2800n]
+        : [0n];
+  const matchesRegionalTaxSlab =
+    taxCents === 0n ||
+    regionalSlabs.some((slab) => {
+      const difference =
+        taxBasisPoints >= slab ? taxBasisPoints - slab : slab - taxBasisPoints;
+      return difference <= 50n;
+    });
   const hasUnusualTax =
     taxCents < 0n ||
     (subtotal === 0n && taxCents > 0n) ||
-    (subtotal > 0n && taxCents * 100n > subtotal * 30n);
+    (subtotal > 0n && !matchesRegionalTaxSlab);
   const approved = currentInvoice.approved;
   const paid = currentInvoice.paymentStatus === "paid";
   const status: InvoiceStatus = approved
@@ -1095,7 +1109,8 @@ export default function InvoiceReviewPage() {
               data-ocid="review.unusual_tax_warning"
               className="mt-2 rounded-xl border border-warning/40 bg-warning/10 px-3.5 py-3 text-sm text-warning-foreground"
             >
-              Tax looks unusually high. Verify the tax line before approval.
+              Tax falls outside common Nepal 13% VAT or India GST slabs. Verify
+              the tax line before approval.
             </output>
           )}
           {duplicates.length > 0 && (

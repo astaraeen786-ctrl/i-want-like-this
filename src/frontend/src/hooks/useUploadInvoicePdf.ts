@@ -1,5 +1,5 @@
 import { isValidIsoDate } from "@/lib/dates";
-import { extractPdfText } from "@/lib/pdf-text";
+import { extractPdfScanImages, extractPdfText } from "@/lib/pdf-text";
 import { extractInvoiceData } from "@/services/aiAssistant";
 import { extractInvoiceFallback } from "@/services/pdfExtractor";
 import { getAppSettings } from "@/services/settings";
@@ -90,6 +90,12 @@ export function useUploadInvoicePdf() {
           extracted = fallback;
         }
       } else {
+        const scanImages = await extractPdfScanImages(file);
+        if (scanImages.length) {
+          setWarning(
+            "This appears to be a scan. Preprocessing is complete; configure Vision AI or review manually.",
+          );
+        }
         extracted = null;
       }
 

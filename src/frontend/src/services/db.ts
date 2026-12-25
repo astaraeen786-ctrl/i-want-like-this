@@ -23,6 +23,12 @@ export interface VaultMetadata {
   version: 1;
   salt: number[];
   check: Ciphertext;
+  passphraseSalt?: number[];
+  passphraseWrapper?: number[];
+  recoverySalt?: number[];
+  recoveryWrapper?: number[];
+  recoveryCheck?: Ciphertext;
+  recoveryPhrase?: Ciphertext;
 }
 
 let databasePromise: Promise<IDBDatabase> | undefined;

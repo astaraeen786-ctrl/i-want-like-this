@@ -1,5 +1,15 @@
-import { createSalt, decryptJson, deriveVaultKey, encryptJson } from "./crypto";
+import {
+  createMasterKey,
+  createSalt,
+  decryptJson,
+  deriveVaultKey,
+  deriveVaultWrappingKey,
+  encryptJson,
+  unwrapMasterKey,
+  wrapMasterKey,
+} from "./crypto";
 import { type VaultMetadata, getVaultMetadata, putVaultMetadata } from "./db";
+import { generateRecoveryPhrase } from "./recovery";
 
 const VAULT_CHECK = "pearly-local-vault-v1";
 
@@ -13,20 +23,40 @@ export async function hasLocalVault(): Promise<boolean> {
 }
 
 /** Create the first encrypted vault using a passphrase chosen by the user. */
-export async function createLocalVault(passphrase: string): Promise<void> {
+export async function createLocalVault(
+  passphrase: string,
+): Promise<{ recoveryPhrase: string }> {
   if (await hasLocalVault()) {
     throw new Error("A local vault already exists. Unlock it instead.");
   }
-  const salt = createSalt();
-  const key = await deriveVaultKey(passphrase, salt);
+  const passphraseSalt = createSalt();
+  const recoverySalt = createSalt();
+  const passphraseKey = await deriveVaultWrappingKey(
+    passphrase,
+    passphraseSalt,
+  );
+  const recoveryPhrase = generateRecoveryPhrase();
+  const recoveryKey = await deriveVaultWrappingKey(
+    recoveryPhrase,
+    recoverySalt,
+  );
+  const masterKey = await createMasterKey();
+  const passphraseWrapper = await wrapMasterKey(masterKey, passphraseKey);
+  const recoveryWrapper = await wrapMasterKey(masterKey, recoveryKey);
   const metadata: VaultMetadata = {
     id: "vault",
     version: 1,
-    salt: Array.from(salt),
-    check: await encryptJson(VAULT_CHECK, key),
+    salt: Array.from(passphraseSalt),
+    check: await encryptJson(VAULT_CHECK, masterKey),
+    passphraseSalt: Array.from(passphraseSalt),
+    passphraseWrapper: Array.from(new Uint8Array(passphraseWrapper)),
+    recoverySalt: Array.from(recoverySalt),
+    recoveryWrapper: Array.from(new Uint8Array(recoveryWrapper)),
+    recoveryPhrase: await encryptJson(recoveryPhrase, masterKey),
   };
   await putVaultMetadata(metadata);
-  activeKey = key;
+  activeKey = masterKey;
+  return { recoveryPhrase };
 }
 
 /** Derive and verify the local key before exposing it to app services. */
@@ -42,7 +72,23 @@ export async function unlockLocalVault(passphrase: string): Promise<void> {
   if (metadata.version !== 1) {
     throw new Error("This Pearly vault version is not supported.");
   }
-  const key = await deriveVaultKey(passphrase, new Uint8Array(metadata.salt));
+  let key: CryptoKey;
+  if (metadata.passphraseSalt && metadata.passphraseWrapper) {
+    const wrappingKey = await deriveVaultWrappingKey(
+      passphrase,
+      new Uint8Array(metadata.passphraseSalt),
+    );
+    try {
+      key = await unwrapMasterKey(
+        new Uint8Array(metadata.passphraseWrapper).buffer,
+        wrappingKey,
+      );
+    } catch {
+      throw incorrectPassphrase();
+    }
+  } else {
+    key = await deriveVaultKey(passphrase, new Uint8Array(metadata.salt));
+  }
   let check: string;
   try {
     check = await decryptJson<string>(metadata.check, key);
@@ -51,6 +97,19 @@ export async function unlockLocalVault(passphrase: string): Promise<void> {
   }
   if (check !== VAULT_CHECK) {
     throw incorrectPassphrase();
+  }
+  if (!metadata.passphraseWrapper) {
+    const passphraseSalt = createSalt();
+    const wrappingKey = await deriveVaultWrappingKey(
+      passphrase,
+      passphraseSalt,
+    );
+    const wrapper = await wrapMasterKey(key, wrappingKey);
+    await putVaultMetadata({
+      ...metadata,
+      passphraseSalt: Array.from(passphraseSalt),
+      passphraseWrapper: Array.from(new Uint8Array(wrapper)),
+    });
   }
   failedUnlocks = 0;
   unlockBlockedUntil = 0;
@@ -78,4 +137,62 @@ export function getVaultKey(): CryptoKey {
 /** Clear the in-memory key. Encrypted data remains in this browser. */
 export function lockLocalVault(): void {
   activeKey = null;
+}
+
+export async function getRecoveryPhrase(passphrase: string): Promise<string> {
+  const metadata = await getVaultMetadata();
+  if (
+    !metadata ||
+    !metadata.passphraseSalt ||
+    !metadata.passphraseWrapper ||
+    !metadata.recoveryPhrase
+  ) {
+    throw new Error("This vault does not have a recovery phrase.");
+  }
+  const wrappingKey = await deriveVaultWrappingKey(
+    passphrase,
+    new Uint8Array(metadata.passphraseSalt),
+  );
+  const masterKey = await unwrapMasterKey(
+    new Uint8Array(metadata.passphraseWrapper).buffer,
+    wrappingKey,
+  );
+  const check = await decryptJson<string>(metadata.check, masterKey);
+  if (check !== VAULT_CHECK) throw new Error("That passphrase is incorrect.");
+  return decryptJson<string>(metadata.recoveryPhrase, masterKey);
+}
+
+export async function resetLocalVaultWithRecovery(
+  recoveryPhrase: string,
+  newPassphrase: string,
+): Promise<void> {
+  const metadata = await getVaultMetadata();
+  if (!metadata || !metadata.recoverySalt || !metadata.recoveryWrapper) {
+    throw new Error("This vault does not have recovery configured.");
+  }
+  const recoveryKey = await deriveVaultWrappingKey(
+    recoveryPhrase.trim().toLocaleLowerCase(),
+    new Uint8Array(metadata.recoverySalt),
+  );
+  let masterKey: CryptoKey;
+  try {
+    masterKey = await unwrapMasterKey(
+      new Uint8Array(metadata.recoveryWrapper).buffer,
+      recoveryKey,
+    );
+  } catch {
+    throw new Error("That recovery phrase is incorrect.");
+  }
+  const passphraseSalt = createSalt();
+  const passphraseKey = await deriveVaultWrappingKey(
+    newPassphrase,
+    passphraseSalt,
+  );
+  const passphraseWrapper = await wrapMasterKey(masterKey, passphraseKey);
+  await putVaultMetadata({
+    ...metadata,
+    passphraseSalt: Array.from(passphraseSalt),
+    passphraseWrapper: Array.from(new Uint8Array(passphraseWrapper)),
+  });
+  activeKey = masterKey;
 }

@@ -27,6 +27,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   ollamaModel: "qwen2.5:7b",
   allowRemoteInvoiceProcessing: false,
   remoteInvoiceConsentEndpoint: null,
+  invoicesSinceLastBackup: 0,
+  lastBackupAt: null,
+  backupNudgeDismissedAt: null,
 };
 
 export async function getAppSettings(): Promise<AppSettings> {
@@ -71,6 +74,16 @@ export async function getAppSettings(): Promise<AppSettings> {
     remoteInvoiceConsentEndpoint: consentMatchesEndpoint
       ? consentEndpoint
       : null,
+    invoicesSinceLastBackup:
+      typeof saved.invoicesSinceLastBackup === "number"
+        ? saved.invoicesSinceLastBackup
+        : 0,
+    lastBackupAt:
+      typeof saved.lastBackupAt === "number" ? saved.lastBackupAt : null,
+    backupNudgeDismissedAt:
+      typeof saved.backupNudgeDismissedAt === "number"
+        ? saved.backupNudgeDismissedAt
+        : null,
   };
 }
 
@@ -94,6 +107,9 @@ export async function saveAppSettings(
     ollamaModel: settings.ollamaModel.trim(),
     allowRemoteInvoiceProcessing: consentGiven,
     remoteInvoiceConsentEndpoint: consentGiven ? selectedEndpoint : null,
+    invoicesSinceLastBackup: settings.invoicesSinceLastBackup,
+    lastBackupAt: settings.lastBackupAt,
+    backupNudgeDismissedAt: settings.backupNudgeDismissedAt,
   };
   if (!normalized.ollamaEndpoint || !normalized.ollamaModel) {
     throw new Error("Enter an AI endpoint and model name.");

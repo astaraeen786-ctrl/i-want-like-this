@@ -1,4 +1,4 @@
-import { formatCents } from "@/lib/money";
+import { formatCents, parseCents } from "@/lib/money";
 import { sanitizePdfText } from "@/lib/pdf-text";
 import type {
   AppSettings,
@@ -14,7 +14,7 @@ const SYSTEM_PROMPT =
   "You are Pearly, a warm, articulate personal manager for a small business. Reply clearly and naturally in the requested language, keeping casual greetings brief and human. Do not volunteer account totals, invoice lists, or financial details unless the user asks for them. When asked, use the provided live invoice summary as the source of truth, keep currencies separate, and proactively mention relevant duplicate charges, math mismatches, or unpaid invoices. Return only JSON with one string field named response.";
 
 const EXTRACTION_PROMPT =
-  "Extract invoice details from the supplied text and return only one JSON object with exactly these fields: vendor (string), invoiceNumber (string), invoiceDate (YYYY-MM-DD string), currency (NPR, INR, or USD), items (array of objects with description (string), quantity (integer), and unitPrice (integer cents)), discount (integer cents), tax (integer cents), and printedTotal (integer cents). Convert decimal amounts into integer cents. Use empty strings, zero values, or an empty array when a field is not present. Do not infer, calculate, or invent a printed total.";
+  "Extract invoice details from the supplied text or image and return only one JSON object with exactly these fields: vendor (string), invoiceNumber (string), invoiceDate (YYYY-MM-DD string), currency (NPR, INR, or USD), items (array of objects with description (string), quantity (integer), and unitPrice (decimal string in minor units as '1250.50')), discount (decimal string), tax (decimal string), and printedTotal (decimal string). Never return floating-point numbers or integers in place of decimal strings. Use empty strings, zero decimal strings, or an empty array when absent. Do not infer or invent a printed total.";
 
 export const OLLAMA_UNAVAILABLE_MESSAGE =
   "Pearly’s local AI is unavailable. Start Ollama and make sure the selected model is installed; you can still review invoices manually.";
@@ -249,13 +249,17 @@ export async function askAssistant(
 }
 
 function amountToCents(value: unknown, fieldName: string): bigint {
-  if (
-    (typeof value !== "number" && typeof value !== "string") ||
-    !/^\d+$/.test(String(value))
-  ) {
+  if (typeof value !== "string" && typeof value !== "number") {
     throw new Error(`The AI returned an invalid ${fieldName} amount.`);
   }
-  return BigInt(value);
+  if (typeof value === "number") {
+    throw new Error(`The AI returned a floating-point ${fieldName}.`);
+  }
+  const parsed = parseCents(value);
+  if (parsed === null || parsed < 0n) {
+    throw new Error(`The AI returned an invalid ${fieldName} amount.`);
+  }
+  return parsed;
 }
 
 function parseQuantity(value: unknown): bigint {

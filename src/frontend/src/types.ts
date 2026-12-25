@@ -61,6 +61,8 @@ export type InvoiceSummary = Pick<
   | "vendor"
   | "invoiceDate"
   | "total"
+  | "tax"
+  | "discount"
   | "fileName"
   | "createdAt"
   | "updatedAt"
@@ -137,6 +139,9 @@ export interface AppSettings {
   ollamaModel: string;
   allowRemoteInvoiceProcessing: boolean;
   remoteInvoiceConsentEndpoint: string | null;
+  invoicesSinceLastBackup: number;
+  lastBackupAt: number | null;
+  backupNudgeDismissedAt: number | null;
 }
 
 export interface InvoiceDraftUpdate {

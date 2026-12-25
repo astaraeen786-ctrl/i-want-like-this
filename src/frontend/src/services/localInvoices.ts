@@ -25,6 +25,7 @@ import {
   putEncryptedRecord,
   putEncryptedRecords,
 } from "./db";
+import { getAppSettings, saveAppSettings } from "./settings";
 
 export interface ExtractedInvoice {
   vendor: string;
@@ -160,6 +161,8 @@ function summaryOf(invoice: Invoice): InvoiceSummary {
     vendor,
     invoiceDate,
     total,
+    tax,
+    discount,
     fileName,
     createdAt,
     updatedAt,
@@ -173,6 +176,8 @@ function summaryOf(invoice: Invoice): InvoiceSummary {
     vendor,
     invoiceDate,
     total,
+    tax,
+    discount,
     fileName,
     createdAt,
     updatedAt,
@@ -320,6 +325,15 @@ export async function createLocalInvoice(
     };
     invoice.needsReview = !extracted || needsReview(invoice);
     await saveInvoiceRecord(invoice);
+    try {
+      const settings = await getAppSettings();
+      await saveAppSettings({
+        ...settings,
+        invoicesSinceLastBackup: settings.invoicesSinceLastBackup + 1,
+      });
+    } catch {
+      // Invoice persistence remains successful if settings nudges cannot update.
+    }
     return invoice;
   });
 }

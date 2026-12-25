@@ -7,6 +7,7 @@ import {
   encryptBytes,
   encryptJson,
 } from "./crypto";
+import { copyToArrayBuffer } from "./crypto";
 import {
   type EncryptedRecord,
   type RecordKind,
@@ -44,6 +45,16 @@ interface SerializedBackup {
       ciphertext: SerializedCiphertext;
     }
   >;
+}
+
+interface EncryptedBackupEnvelope {
+  format: "pearly-encrypted-backup";
+  version: 2;
+  exportedAt: string;
+  salt: number[];
+  iv: number[];
+  data: string;
+  sha256: string;
 }
 
 function toBase64(buffer: ArrayBuffer): string {
@@ -93,7 +104,12 @@ function parseCiphertext(value: unknown): Ciphertext {
   }
 }
 
-export async function createEncryptedBackup(): Promise<Blob> {
+export async function createEncryptedBackup(
+  backupPassphrase: string,
+): Promise<Blob> {
+  if (backupPassphrase.length < 8) {
+    throw new Error("Use a backup passphrase with at least 8 characters.");
+  }
   const [metadata, records] = await Promise.all([
     getVaultMetadata(),
     listEncryptedRecords(),
@@ -112,8 +128,32 @@ export async function createEncryptedBackup(): Promise<Blob> {
       ciphertext: serializeCiphertext(record.ciphertext),
     })),
   };
-  return new Blob([JSON.stringify(backup)], {
-    type: "application/json;charset=utf-8",
+  const plaintext = new TextEncoder().encode(JSON.stringify(backup));
+  const salt = (await import("./crypto")).createSalt();
+  const key = await deriveVaultKey(backupPassphrase, salt);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: copyToArrayBuffer(iv) },
+    key,
+    copyToArrayBuffer(plaintext),
+  );
+  const checksum = await crypto.subtle.digest(
+    "SHA-256",
+    copyToArrayBuffer(plaintext),
+  );
+  const envelope: EncryptedBackupEnvelope = {
+    format: BACKUP_FORMAT,
+    version: 2,
+    exportedAt: backup.exportedAt,
+    salt: Array.from(salt),
+    iv: Array.from(iv),
+    data: toBase64(encrypted),
+    sha256: Array.from(new Uint8Array(checksum))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join(""),
+  };
+  return new Blob([JSON.stringify(envelope)], {
+    type: "application/vnd.pearly.backup",
   });
 }
 
@@ -125,8 +165,11 @@ export async function importEncryptedBackup(
   file: File,
   backupPassphrase: string,
 ): Promise<{ added: number; skipped: number }> {
-  if (!file.name.toLowerCase().endsWith(".json")) {
-    throw new Error("Choose a Pearly JSON backup file.");
+  if (
+    !file.name.toLowerCase().endsWith(".pearly") &&
+    !file.name.toLowerCase().endsWith(".json")
+  ) {
+    throw new Error("Choose a Pearly .pearly backup file.");
   }
   if (file.size > MAX_BACKUP_BYTES) {
     throw new Error("This backup is larger than Pearly can import.");
@@ -136,6 +179,53 @@ export async function importEncryptedBackup(
     input = JSON.parse(await file.text());
   } catch {
     throw new Error("This file is not a valid Pearly backup.");
+  }
+  if (
+    input !== null &&
+    typeof input === "object" &&
+    "format" in input &&
+    input.format === BACKUP_FORMAT &&
+    "version" in input &&
+    input.version === 2 &&
+    "salt" in input &&
+    "iv" in input &&
+    "data" in input &&
+    "sha256" in input &&
+    typeof input.salt === "object" &&
+    Array.isArray(input.salt) &&
+    typeof input.iv === "object" &&
+    Array.isArray(input.iv) &&
+    typeof input.data === "string" &&
+    typeof input.sha256 === "string"
+  ) {
+    const salt = new Uint8Array(input.salt);
+    const iv = new Uint8Array(input.iv);
+    if (salt.length !== 16 || iv.length !== 12) {
+      throw new Error("This backup has invalid encryption metadata.");
+    }
+    const key = await deriveVaultKey(backupPassphrase, salt);
+    let plaintext: ArrayBuffer;
+    try {
+      plaintext = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: copyToArrayBuffer(iv) },
+        key,
+        fromBase64(input.data),
+      );
+    } catch {
+      throw new Error("That backup passphrase is incorrect or damaged.");
+    }
+    const checksum = await crypto.subtle.digest("SHA-256", plaintext);
+    const sha256 = Array.from(new Uint8Array(checksum))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    if (sha256 !== input.sha256.toLocaleLowerCase()) {
+      throw new Error("This backup failed its integrity checksum.");
+    }
+    try {
+      input = JSON.parse(new TextDecoder().decode(plaintext));
+    } catch {
+      throw new Error("This backup failed its integrity checksum.");
+    }
   }
   if (
     input === null ||

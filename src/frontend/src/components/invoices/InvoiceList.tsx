@@ -12,7 +12,9 @@ import { formatCents } from "@/lib/money";
 import {
   LEDGER_CURRENCIES,
   type PartyLedger,
+  buildAccountantCsv,
   buildLedger,
+  printMonthlyLedgerSummary,
 } from "@/services/ledger";
 import { setActiveInvoiceHistoryDate } from "@/services/localInvoices";
 import { type ShareResult, shareFile, shareText } from "@/services/nativeShare";
@@ -58,6 +60,9 @@ export function InvoiceList() {
   const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportPending, setExportPending] = useState(false);
+  const [accountingMonth, setAccountingMonth] = useState(
+    new Date().toISOString().slice(0, 7),
+  );
   useEffect(() => {
     setActiveInvoiceHistoryDate(null);
   }, []);
@@ -220,6 +225,45 @@ export function InvoiceList() {
             Parties / Khata
           </button>
         </fieldset>
+
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
+          <label
+            htmlFor="accounting-month"
+            className="text-xs text-muted-foreground"
+          >
+            Accountant month
+          </label>
+          <input
+            id="accounting-month"
+            type="month"
+            value={accountingMonth}
+            onChange={(event) => setAccountingMonth(event.target.value)}
+            className="h-9 rounded-full border border-border bg-card px-3 text-sm"
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="rounded-full"
+            onClick={() =>
+              downloadCsv(
+                buildAccountantCsv(invoices, accountingMonth),
+                `pearly-accountant-${accountingMonth}.csv`,
+              )
+            }
+          >
+            Export tax & Khata CSV
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="rounded-full"
+            onClick={() => printMonthlyLedgerSummary(invoices, accountingMonth)}
+          >
+            Print monthly PDF
+          </Button>
+        </div>
 
         <div
           data-ocid="invoice.history_filter"

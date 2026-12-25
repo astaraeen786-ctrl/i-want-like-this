@@ -11,6 +11,7 @@ import { copyToArrayBuffer, decryptBytes, encryptBytes } from "./crypto";
 const SHARE_FORMAT = "pearly-invoice-share";
 const SHARE_VERSION = 1;
 const MAX_SHARE_PAYLOAD = 100_000;
+const MAX_SHARE_URL_LENGTH = 3500;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -243,33 +244,48 @@ export async function createInvoiceShareLink(
     discount: invoice.discount,
     total: invoice.total,
   };
-  const serialized = serialize(payload);
-  const compressed = await compress(serialized);
-  const useCompression =
-    compressed !== null && compressed.length < serialized.length;
-  const plaintext = useCompression ? compressed : serialized;
-  const rawKey = crypto.getRandomValues(new Uint8Array(32));
-  const key = await crypto.subtle.importKey(
-    "raw",
-    copyToArrayBuffer(rawKey),
-    { name: "AES-GCM" },
-    false,
-    ["encrypt", "decrypt"],
-  );
-  const encrypted = await encryptBytes(plaintext, key);
-  const packed = new Uint8Array(13 + encrypted.data.byteLength);
-  packed[0] = useCompression ? 1 : 0;
-  packed.set(encrypted.iv, 1);
-  packed.set(new Uint8Array(encrypted.data), 13);
-  const encoded = bytesToBase64Url(packed);
-  if (encoded.length > MAX_SHARE_PAYLOAD) {
-    throw new Error("This invoice is too large to share as a link.");
-  }
+  const createUrl = async (
+    sharePayload: InvoiceSharePayload,
+  ): Promise<string> => {
+    const serialized = serialize(sharePayload);
+    const compressed = await compress(serialized);
+    const useCompression =
+      compressed !== null && compressed.length < serialized.length;
+    const plaintext = useCompression ? compressed : serialized;
+    const rawKey = crypto.getRandomValues(new Uint8Array(32));
+    const key = await crypto.subtle.importKey(
+      "raw",
+      copyToArrayBuffer(rawKey),
+      { name: "AES-GCM" },
+      false,
+      ["encrypt", "decrypt"],
+    );
+    const encrypted = await encryptBytes(plaintext, key);
+    const packed = new Uint8Array(13 + encrypted.data.byteLength);
+    packed[0] = useCompression ? 1 : 0;
+    packed.set(encrypted.iv, 1);
+    packed.set(new Uint8Array(encrypted.data), 13);
+    const encoded = bytesToBase64Url(packed);
+    if (encoded.length > MAX_SHARE_PAYLOAD) {
+      throw new Error("This invoice is too large to share as a link.");
+    }
+    const url = new URL("/view", window.location.origin);
+    url.searchParams.set("data", encoded);
+    url.hash = `key=${bytesToBase64Url(rawKey)}`;
+    return url.toString();
+  };
 
-  const url = new URL("/view", window.location.origin);
-  url.searchParams.set("data", encoded);
-  url.hash = `key=${bytesToBase64Url(rawKey)}`;
-  return url.toString();
+  let url = await createUrl(payload);
+  if (url.length > MAX_SHARE_URL_LENGTH && payload.paymentQrDataUrl) {
+    const { paymentQrDataUrl: _qr, ...withoutQr } = payload;
+    url = await createUrl(withoutQr);
+  }
+  if (url.length > MAX_SHARE_URL_LENGTH) {
+    throw new Error(
+      "This invoice is too detailed for a safe mobile share link.",
+    );
+  }
+  return url;
 }
 
 export async function readSharedInvoice(
