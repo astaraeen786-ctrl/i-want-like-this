@@ -1,6 +1,5 @@
 interface Env {
   GEMINI_API_KEY?: string;
-  GEMINI_MODEL?: string;
 }
 
 interface PagesFunctionContext {
@@ -80,6 +79,27 @@ function validateMessages(value: unknown): ChatMessage[] | null {
   return messages;
 }
 
+async function getUpstreamError(response: Response): Promise<string> {
+  const body = await response.text();
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (
+      parsed !== null &&
+      typeof parsed === "object" &&
+      "error" in parsed &&
+      parsed.error !== null &&
+      typeof parsed.error === "object" &&
+      "message" in parsed.error &&
+      typeof parsed.error.message === "string"
+    ) {
+      return parsed.error.message;
+    }
+  } catch {
+    // Keep the upstream body visible when Google does not return JSON.
+  }
+  return body || response.statusText || "No error message provided.";
+}
+
 export async function onRequest({
   request,
   env,
@@ -115,13 +135,6 @@ export async function onRequest({
   if (!apiKey) {
     return jsonResponse({ error: "Built-in Cloud AI is not configured." }, 503);
   }
-  const model = env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-  if (!/^[a-zA-Z0-9._-]+$/.test(model)) {
-    return jsonResponse(
-      { error: "The configured Cloud AI model is invalid." },
-      500,
-    );
-  }
 
   const systemText = messages
     .filter((message) => message.role === "system")
@@ -136,15 +149,17 @@ export async function onRequest({
       role: message.role === "assistant" ? "model" : "user",
       parts: [{ text: message.content }],
     }));
-  let response: Response;
-  try {
-    response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+  const useBearerAuth = apiKey.startsWith("AQ.");
+  const requestModel = (model: string, useBearer: boolean) =>
+    fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
+          ...(useBearer
+            ? { Authorization: `Bearer ${apiKey}` }
+            : { "x-goog-api-key": apiKey }),
         },
         body: JSON.stringify({
           ...(systemText
@@ -155,6 +170,26 @@ export async function onRequest({
         }),
       },
     );
+  let response: Response;
+  try {
+    response = await requestModel("gemini-2.5-flash", useBearerAuth);
+    if (
+      useBearerAuth &&
+      !response.ok &&
+      [400, 401, 403].includes(response.status)
+    ) {
+      response = await requestModel("gemini-2.5-flash", false);
+    }
+    if (!response.ok && [400, 404].includes(response.status)) {
+      response = await requestModel("gemini-2.0-flash", useBearerAuth);
+      if (
+        useBearerAuth &&
+        !response.ok &&
+        [400, 401, 403].includes(response.status)
+      ) {
+        response = await requestModel("gemini-2.0-flash", false);
+      }
+    }
   } catch {
     return jsonResponse(
       { error: "Built-in Cloud AI could not be reached." },
@@ -162,10 +197,10 @@ export async function onRequest({
     );
   }
   if (!response.ok) {
-    return jsonResponse(
-      { error: "Built-in Cloud AI could not complete the request." },
-      502,
-    );
+    const upstreamError = await getUpstreamError(response);
+    return jsonResponse({
+      error: `Google AI returned HTTP ${response.status}: ${upstreamError}`,
+    }, 502);
   }
   let result: {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
