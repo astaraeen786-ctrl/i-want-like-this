@@ -14,7 +14,10 @@ import {
 import { buildInvoicesCsv, downloadCsv } from "@/lib/csv-export";
 import { formatCents } from "@/lib/money";
 import { speak, stopSpeaking } from "@/lib/speech";
-import type { AssistantAudioInput } from "@/services/aiAssistant";
+import {
+  type AssistantAudioInput,
+  pingBuiltInCloudAi,
+} from "@/services/aiAssistant";
 import {
   listLocalInvoices,
   listLocalInvoicesForExport,
@@ -82,8 +85,10 @@ export default function AssistantPage() {
     () => typeof navigator === "undefined" || navigator.onLine,
   );
   const [assistantSource, setAssistantSource] = useState<
-    "cloud" | "ollama" | "offline" | null
-  >(null);
+    "cloud" | "ollama" | "offline"
+  >(() =>
+    typeof navigator === "undefined" || navigator.onLine ? "cloud" : "offline",
+  );
   const lastSentRef = useRef<{
     content: string;
     replyLanguage?: string;
@@ -96,7 +101,7 @@ export default function AssistantPage() {
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      setAssistantSource(null);
+      setAssistantSource("cloud");
     };
     const handleOffline = () => {
       setIsOnline(false);
@@ -109,6 +114,10 @@ export default function AssistantPage() {
       window.removeEventListener("offline", handleOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (isOnline) void pingBuiltInCloudAi();
+  }, [isOnline]);
 
   const latestAssistantMessage = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
@@ -289,6 +298,14 @@ export default function AssistantPage() {
     [activeId, deleteConversation],
   );
 
+  const handleClearEmpty = useCallback(() => {
+    for (const conversation of conversations) {
+      if (conversation.userMessageCount === 0 && conversation.id !== activeId) {
+        deleteConversation.mutate(conversation.id);
+      }
+    }
+  }, [activeId, conversations, deleteConversation]);
+
   const handleReadAloud = useCallback(
     (text: string) => {
       const id =
@@ -349,9 +366,7 @@ export default function AssistantPage() {
       ? "Live Cloud AI"
       : assistantSource === "ollama"
         ? "Local Ollama"
-        : assistantSource === "offline"
-          ? "Local Vault Agent"
-          : "Checking AI…";
+        : "Local Vault Agent";
   const statusClassName =
     assistantSource === "cloud" && isOnline
       ? "border-success/30 bg-success/10 text-success"
@@ -397,6 +412,7 @@ export default function AssistantPage() {
             onSelect={handleSelect}
             onNewChat={handleNewChat}
             onDelete={handleDelete}
+            onClearEmpty={handleClearEmpty}
           />
 
           <section

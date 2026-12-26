@@ -78,6 +78,24 @@ function isOnline(): boolean {
   return typeof navigator === "undefined" || navigator.onLine;
 }
 
+export async function pingBuiltInCloudAi(): Promise<void> {
+  if (!isOnline()) return;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 2_000);
+  try {
+    await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ping: true }),
+      signal: controller.signal,
+    });
+  } catch {
+    // The startup health check is informational and must not interrupt chat.
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 export function isLocalEndpoint(endpoint: string): boolean {
   try {
     const hostname = new URL(endpoint).hostname.toLowerCase();

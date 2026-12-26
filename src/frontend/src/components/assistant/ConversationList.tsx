@@ -11,6 +11,7 @@ interface ConversationListProps {
   onSelect: (id: Id) => void;
   onNewChat: () => void;
   onDelete: (id: Id) => void;
+  onClearEmpty: () => void;
 }
 
 export function ConversationList({
@@ -21,7 +22,11 @@ export function ConversationList({
   onSelect,
   onNewChat,
   onDelete,
+  onClearEmpty,
 }: ConversationListProps) {
+  const emptyConversationCount = conversations.filter(
+    (conversation) => conversation.userMessageCount === 0,
+  ).length;
   const visibleConversations = conversations.filter(
     (conversation) =>
       conversation.userMessageCount > 0 || conversation.id === activeId,
@@ -36,16 +41,28 @@ export function ConversationList({
         <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
           Chats
         </h2>
-        <button
-          type="button"
-          data-ocid="assistant.new_chat_button"
-          onClick={onNewChat}
-          disabled={isCreating}
-          className="press inline-flex items-center gap-1.5 rounded-full bg-primary-gradient px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-subtle transition-smooth hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-60"
-        >
-          <Plus className="size-3.5" aria-hidden="true" />
-          New chat
-        </button>
+        <div className="flex items-center gap-2">
+          {emptyConversationCount > 1 && (
+            <button
+              type="button"
+              data-ocid="assistant.clear_empty_button"
+              onClick={onClearEmpty}
+              className="press rounded-full px-2 py-1.5 text-xs font-medium text-muted-foreground transition-smooth hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              Clear empty
+            </button>
+          )}
+          <button
+            type="button"
+            data-ocid="assistant.new_chat_button"
+            onClick={onNewChat}
+            disabled={isCreating}
+            className="press inline-flex items-center gap-1.5 rounded-full bg-primary-gradient px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-subtle transition-smooth hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-60"
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+            New chat
+          </button>
+        </div>
       </div>
 
       {isLoading ? (
