@@ -166,6 +166,11 @@ export default function AssistantPage() {
           conversationId = created.id;
           setActiveId(created.id);
         }
+        const instantReply = await executeInstantCommand(content);
+        if (instantReply) {
+          setActionNotice(instantReply);
+          return;
+        }
         const turn = await sendMessage.mutateAsync({
           conversationId,
           content,
@@ -183,6 +188,89 @@ export default function AssistantPage() {
       }
     },
     [activeId, createConversation, sendMessage, sessionLanguage],
+  );
+
+  const executeInstantCommand = useCallback(
+    async (raw: string): Promise<string | null> => {
+      const q = raw.trim().toLowerCase();
+      if (
+        /\b(delete|clear|remove)\s+(all\s+)?(chats|conversations|history)\b|sab\s+chat\s+delete/.test(
+          q,
+        )
+      ) {
+        const list = Array.isArray(conversations) ? [...conversations] : [];
+        for (const c of list) {
+          try {
+            await deleteConversation.mutateAsync(c.id);
+          } catch {}
+        }
+        const fresh = await createConversation.mutateAsync();
+        setActiveId(fresh.id);
+        setActionNotice("All chats cleared.");
+        return "Done — all previous chats have been cleared.";
+      }
+      if (
+        /\b(hindi|hinglish)\b/.test(q) &&
+        /\b(speak|talk|switch|use|baat|bolo)\b/.test(q)
+      ) {
+        setLanguage("hi-IN");
+        setSessionLanguage("hi-IN" as SessionLanguage);
+        setActionNotice("Switched voice & replies to Hindi.");
+        return "ज़रूर, अब मैं हिंदी में बात करूँगा! बताइए मैं आपकी क्या मदद कर सकता हूँ?";
+      }
+      if (/\bnepali\b/.test(q) && /\b(speak|talk|switch|use|bol)\b/.test(q)) {
+        setLanguage("ne-NP");
+        setSessionLanguage("ne-NP" as SessionLanguage);
+        setActionNotice("Switched voice & replies to Nepali.");
+        return "हजुर, अब म नेपालीमा बोल्नेछु! भन्नुहोस् म के सहयोग गरूँ?";
+      }
+      if (
+        /\bmaithili\b/.test(q) &&
+        /\b(speak|talk|switch|use|baju)\b/.test(q)
+      ) {
+        setLanguage("mai-IN");
+        setSessionLanguage("mai-IN" as SessionLanguage);
+        setActionNotice("Switched voice & replies to Maithili.");
+        return "हँ, आब हम मैथिली मे गप करब! कहू की काज अछि?";
+      }
+      if (/\bmalayalam\b/.test(q) && /\b(speak|talk|switch|use)\b/.test(q)) {
+        setLanguage("ml-IN");
+        setSessionLanguage("ml-IN" as SessionLanguage);
+        setActionNotice("Switched voice & replies to Malayalam.");
+        return "ശരി, ഇനി ഞാൻ മലയാളത്തിൽ സംസാരിക്കാം! എന്ത് സഹായമാണ് വേണ്ടത്?";
+      }
+      if (/\benglish\b/.test(q) && /\b(speak|talk|switch|use)\b/.test(q)) {
+        setLanguage("en-US");
+        setSessionLanguage("en-US" as SessionLanguage);
+        setActionNotice("Switched voice & replies to English.");
+        return "Got it — switched to English! How can I help you?";
+      }
+      if (/\b(moon mode|dark mode)\b/.test(q)) {
+        document.documentElement.classList.add("dark");
+        localStorage.setItem("pearly-theme", "dark");
+        setActionNotice("Switched to Moon Mode.");
+        return "Done — switched to Moon Mode.";
+      }
+      if (/\b(day glass|light mode)\b/.test(q)) {
+        document.documentElement.classList.remove("dark");
+        localStorage.setItem("pearly-theme", "light");
+        setActionNotice("Switched to Day Glass.");
+        return "Done — switched to Day Glass.";
+      }
+      if (/^open\s+(invoices|khata|settings|my details|contact)$/i.test(q)) {
+        const target = q.includes("invoice")
+          ? "/"
+          : q.includes("khata")
+            ? "/khata"
+            : q.includes("setting")
+              ? "/settings"
+              : "/contact";
+        window.location.assign(target);
+        return "Opening that page for you now.";
+      }
+      return null;
+    },
+    [conversations, createConversation, deleteConversation, setActiveId],
   );
 
   const runRequestedAction = useCallback((request: string) => {
@@ -295,7 +383,7 @@ export default function AssistantPage() {
         setErrorMessage(null);
       }
     },
-    [activeId, deleteConversation],
+    [activeId, deleteConversation, setActiveId],
   );
 
   const handleClearEmpty = useCallback(() => {
@@ -304,7 +392,7 @@ export default function AssistantPage() {
         deleteConversation.mutate(conversation.id);
       }
     }
-  }, [activeId, conversations, deleteConversation]);
+  }, [activeId, conversations, deleteConversation, setActiveId]);
 
   const handleReadAloud = useCallback(
     (text: string) => {

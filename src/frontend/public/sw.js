@@ -13,9 +13,11 @@ const APP_SHELL = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     Promise.all([
-      caches.open(CACHE_NAME).then((cache) =>
-        Promise.allSettled(APP_SHELL.map((path) => cache.add(path))),
-      ),
+      caches
+        .open(CACHE_NAME)
+        .then((cache) =>
+          Promise.allSettled(APP_SHELL.map((path) => cache.add(path))),
+        ),
       self.skipWaiting(),
     ]),
   );
@@ -53,7 +55,9 @@ self.addEventListener("fetch", (event) => {
               await cache.put(
                 "/__pearly-share-target",
                 new Response(file, {
-                  headers: { "Content-Type": file.type || "application/octet-stream" },
+                  headers: {
+                    "Content-Type": file.type || "application/octet-stream",
+                  },
                 }),
               );
             }

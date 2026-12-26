@@ -1,3 +1,68 @@
+function transliterateDevanagari(input: string): string {
+  const map: Record<string, string> = {
+    अ: "a",
+    आ: "aa",
+    इ: "i",
+    ई: "ee",
+    उ: "u",
+    ऊ: "oo",
+    ए: "e",
+    ऐ: "ai",
+    ओ: "o",
+    औ: "au",
+    क: "ka",
+    ख: "kha",
+    ग: "ga",
+    घ: "gha",
+    ङ: "nga",
+    च: "cha",
+    छ: "chha",
+    ज: "ja",
+    झ: "jha",
+    ञ: "nya",
+    ट: "ta",
+    ठ: "tha",
+    ड: "da",
+    ढ: "dha",
+    ण: "na",
+    त: "ta",
+    थ: "tha",
+    द: "da",
+    ध: "dha",
+    न: "na",
+    प: "pa",
+    फ: "pha",
+    ब: "ba",
+    भ: "bha",
+    म: "ma",
+    य: "ya",
+    र: "ra",
+    ल: "la",
+    व: "va",
+    श: "sha",
+    ष: "sha",
+    स: "sa",
+    ह: "ha",
+    "ा": "aa",
+    "ि": "i",
+    "ी": "ee",
+    "ु": "u",
+    "ू": "oo",
+    "े": "e",
+    "ै": "ai",
+    "ो": "o",
+    "ौ": "au",
+    "ं": "n",
+    "ँ": "n",
+    "ः": "h",
+    "्": "",
+    "।": ".",
+    "॥": ".",
+  };
+  return input
+    .replace(/[\u0900-\u097F]/g, (ch) => map[ch] ?? ch)
+    .replace(/a([aeiou])/g, "$1");
+}
 /**
  * Browser speech helpers shared by the voice UI. Everything degrades
  * gracefully: when the Web Speech APIs are missing, the checks return false
@@ -421,7 +486,14 @@ export function speak(
       finish();
       return;
     }
-    const utterance = new SpeechSynthesisUtterance(chunk);
+    const utterance = new SpeechSynthesisUtterance(
+      /[ऀ-ॿ]/.test(chunk) &&
+        !window.speechSynthesis
+          .getVoices()
+          .some((v) => /^(hi|ne|mr|mai)/i.test(v.lang))
+        ? transliterateDevanagari(chunk)
+        : chunk,
+    );
     utterance.lang = voiceLanguage;
     utterance.rate = 0.98;
     utterance.pitch = 1.02;
