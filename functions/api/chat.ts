@@ -29,12 +29,13 @@ const MAX_MESSAGE_LENGTH = 262_144;
 const MAX_AUDIO_BASE64_LENGTH = 6_000_000;
 const WORKERS_AI_TIMEOUT_MS = 4_500;
 const GEMINI_MODEL_FALLBACKS = [
-  "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
+  "gemini-2.5-flash",
   "gemini-flash-latest",
-  "gemini-2.5-pro",
 ] as const;
-const RETRYABLE_GEMINI_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
+const RETRYABLE_GEMINI_STATUSES = new Set([
+  404, 429, 500, 502, 503, 504, 524,
+]);
 const WORKERS_AI_MODELS = [
   "@cf/meta/llama-3.1-8b-instruct-fast",
   "@cf/meta/llama-3.2-3b-instruct",
@@ -275,12 +276,18 @@ export async function onRequest({
             ? { Authorization: `Bearer ${apiKey}` }
             : { "x-goog-api-key": apiKey }),
         },
+        signal: AbortSignal.timeout(6_500),
         body: JSON.stringify({
           ...(systemText
             ? { systemInstruction: { parts: [{ text: systemText }] } }
             : {}),
           contents,
-          generationConfig: { responseMimeType: "application/json" },
+          generationConfig: {
+            responseMimeType: "application/json",
+            thinkingConfig: { thinkingBudget: 0 },
+            temperature: 0.7,
+            maxOutputTokens: 512,
+          },
         }),
       },
     );
