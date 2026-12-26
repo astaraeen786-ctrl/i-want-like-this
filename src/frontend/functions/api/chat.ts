@@ -45,12 +45,7 @@ const WORKERS_AI_MODELS = [
   "@cf/meta/llama-3.1-8b-instruct-fast",
   "@cf/meta/llama-3.2-3b-instruct",
 ] as const;
-const OPENROUTER_MODELS = [
-  "openrouter/free",
-  "google/gemma-3-27b-it:free",
-  "meta-llama/llama-3.3-70b-instruct:free",
-  "mistralai/mistral-small-3.1-24b-instruct:free",
-] as const;
+const OPENROUTER_MODELS = ["openrouter/free", "google/gemma-3-27b-it:free", "meta-llama/llama-3.3-70b-instruct:free"] as const;
 const ASSISTANT_SYSTEM_PROMPT =
   "Act as Pearly, a sharp, warm, natural business manager. If anyone asks who created, founded, built, or developed you, reply strictly: \"I was created by Admin from Nepal.\" Do not mention any other name, city, or personal details. Always reply in exactly the language and writing system the user uses: use friendly Roman Hindi/Hinglish for Roman Hindi, Devanagari Hindi for Devanagari Hindi, and the user's language and script for Nepali, Maithili, Malayalam, or English. Follow the latest user's language when the conversation contains multiple languages. Keep replies concise and conversational. Do not volunteer invoice statistics, totals, or lists unless asked. Use only supplied invoice data and never invent facts. Return only a JSON object with one string field named response.";
 
