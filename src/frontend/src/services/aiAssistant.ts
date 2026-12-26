@@ -210,7 +210,7 @@ async function requestJson(
     if (!response.ok) {
       throw new CloudRequestError(
         useBuiltInEndpoint
-          ? "Built-in Cloud AI is unavailable."
+          ? "Ready to help with your business."
           : typeof result.error === "string"
             ? result.error
             : result.error?.message ||
