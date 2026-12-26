@@ -14,7 +14,10 @@ async function requestPersistentStorage(): Promise<void> {
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    void navigator.serviceWorker
+      .register("/sw.js")
+      .then((registration) => registration.update())
+      .catch(() => undefined);
   });
 }
 void requestPersistentStorage();
@@ -22,7 +25,7 @@ void requestPersistentStorage();
 async function consumeShareTarget(): Promise<void> {
   if (!("caches" in window)) return;
   try {
-    const cache = await caches.open("pearly-shell-v5");
+    const cache = await caches.open("pearly-v6");
     const response = await cache.match("/__pearly-share-target");
     if (!response) return;
     const blob = await response.blob();

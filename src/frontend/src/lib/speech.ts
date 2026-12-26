@@ -36,7 +36,7 @@ export function voiceOption(code: string): VoiceLanguage {
 export const speechSupportNote =
   "Voice uses your browser's speech features. Maithili and Malayalam support depends on your browser.";
 export const speechRecognitionFallbackNote =
-  "Use Chrome/Edge or your keyboard mic (Win+H / Gboard) to speak; Pearly speaks every reply aloud";
+  "Speech recognition isn't available in this browser. You can continue by typing.";
 
 /* ------------------------------------------------------------------ */
 /* Minimal Web Speech typings (not in the standard DOM lib).          */
@@ -125,8 +125,7 @@ export function createRecognizer(
   const Ctor = getRecognitionCtor();
   if (!Ctor) {
     return {
-      start: () =>
-        onError?.("Speech recognition is not available in this browser."),
+      start: () => onError?.("service-not-allowed"),
       stop: () => undefined,
     };
   }
@@ -158,8 +157,12 @@ export function createRecognizer(
     start: () => {
       try {
         recognition.start();
-      } catch {
-        onError?.("Speech recognition could not start.");
+      } catch (cause) {
+        onError?.(
+          cause instanceof DOMException && cause.name === "NotAllowedError"
+            ? "not-allowed"
+            : "service-not-allowed",
+        );
       }
     },
     stop: () => {
@@ -184,7 +187,11 @@ function cleanForSpeech(text: string): string {
   return text
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/```[\s\S]*?```/g, " ")
+    .replace(/^\s{0,3}#{1,6}\s*/gm, "")
+    .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
     .replace(/[`*_>#~]/g, "")
+    .replace(/\|/g, " ")
     .replace(/https?:\/\/\S+/gi, " ")
     .replace(/[\p{S}\p{C}]/gu, " ")
     .replace(/\s+/g, " ")
@@ -195,7 +202,7 @@ function rankedVoice(voices: SpeechSynthesisVoice[], language: string) {
   const exactLanguage = language.toLowerCase();
   const languagePrefix = exactLanguage.slice(0, 2);
   const naturalVoiceNames =
-    /\b(?:natural|neural|online|google|microsoft|aria|ava|swara|neerja|enhanced)\b/i;
+    /\b(?:natural|neural|online|premium|enhanced|google|microsoft|aria|ava|swara|neerja)\b/i;
   const harshVoiceNames = /\b(?:espeak|compact|robotic|legacy)\b/i;
   return voices
     .filter((voice) => voice.lang.toLowerCase().startsWith(languagePrefix))
@@ -207,8 +214,9 @@ function rankedVoice(voices: SpeechSynthesisVoice[], language: string) {
             ? 50
             : 0;
       if (naturalVoiceNames.test(`${voice.name} ${voice.voiceURI}`))
-        score += 60;
+        score += 80;
       if (harshVoiceNames.test(`${voice.name} ${voice.voiceURI}`)) score -= 100;
+      if (!voice.localService) score += 10;
       if (voice.default) score += 1;
       return { voice, score };
     })

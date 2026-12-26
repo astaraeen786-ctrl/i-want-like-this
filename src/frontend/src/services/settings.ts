@@ -13,10 +13,7 @@ export function configuredAiEndpoint(
   > &
     Partial<Pick<AppSettings, "cloudApiKey">>,
 ): string {
-  if (
-    settings.aiProvider === "cloud" ||
-    (settings.aiProvider === "auto" && settings.cloudApiKey?.trim())
-  ) {
+  if (settings.aiProvider === "cloud") {
     return settings.cloudProvider === "gemini"
       ? "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
       : "https://api.groq.com/openai/v1/chat/completions";

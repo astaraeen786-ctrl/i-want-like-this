@@ -2,7 +2,7 @@ import { formatCents } from "@/lib/money";
 import type { AssistantMemory, InvoiceSummary } from "@/types";
 import { LEDGER_CURRENCIES, buildLedger } from "./ledger";
 
-type AgentLanguage = "English" | "Hindi" | "Nepali" | "Maithili";
+type AgentLanguage = "English" | "Hindi" | "Nepali" | "Maithili" | "Malayalam";
 
 const LANGUAGE_HINTS: Record<AgentLanguage, RegExp> = {
   English:
@@ -12,6 +12,7 @@ const LANGUAGE_HINTS: Record<AgentLanguage, RegExp> = {
   Nepali:
     /[\u0900-\u097f].*(कति|जम्मा|भुक्तानी|बाँकी|बिल|चालान|तिर्न)|^(नमस्कार|कृपया)/,
   Maithili: /[\u0900-\u097f].*(अहाँ|कतेक|कुल|बाकी|भेल|अछि|भुगतान)/,
+  Malayalam: /[\u0d00-\u0d7f]/,
 };
 
 function responseLanguage(
@@ -22,7 +23,8 @@ function responseLanguage(
     requestedLanguage === "English" ||
     requestedLanguage === "Hindi" ||
     requestedLanguage === "Nepali" ||
-    requestedLanguage === "Maithili"
+    requestedLanguage === "Maithili" ||
+    requestedLanguage === "Malayalam"
   ) {
     return requestedLanguage;
   }
@@ -32,6 +34,7 @@ function responseLanguage(
     return "Maithili";
   }
   if (/\benglish\b/i.test(content)) return "English";
+  if (LANGUAGE_HINTS.Malayalam.test(content)) return "Malayalam";
   if (LANGUAGE_HINTS.Maithili.test(content)) return "Maithili";
   if (LANGUAGE_HINTS.Nepali.test(content)) return "Nepali";
   if (LANGUAGE_HINTS.Hindi.test(content)) return "Hindi";
@@ -55,7 +58,9 @@ export function askLocalVaultAgent(
     question,
     requestedLanguage ?? memory?.language,
   );
-  const preferredName = memory?.preferredName.trim().split(/\s+/)[0];
+  const savedName = memory?.preferredName.trim().replace(/[.。]+$/u, "");
+  const preferredName =
+    savedName && !/^admin$/iu.test(savedName) ? savedName.split(/\s+/)[0] : "";
   const lower = question.toLocaleLowerCase();
   const ledger = buildLedger(invoices);
   const paidCount = invoices.filter(
@@ -64,44 +69,6 @@ export function askLocalVaultAgent(
   const unpaid = invoices.filter(
     (invoice) => invoice.paymentStatus === "unpaid",
   );
-  const hasMathMismatch = invoices.some(
-    (invoice) =>
-      invoice.financialDiscrepancy !== null &&
-      invoice.financialDiscrepancy !== undefined &&
-      invoice.financialDiscrepancy !== 0n,
-  );
-  const hasPossibleDuplicate = invoices.some((invoice, index) =>
-    invoices.slice(index + 1).some((other) => {
-      const sameReference =
-        invoice.referenceNumber.trim() !== "" &&
-        invoice.referenceNumber.trim().toLocaleLowerCase() ===
-          other.referenceNumber.trim().toLocaleLowerCase();
-      const sameVendorDateTotal =
-        invoice.vendor.trim() !== "" &&
-        invoice.vendor.trim().toLocaleLowerCase() ===
-          other.vendor.trim().toLocaleLowerCase() &&
-        invoice.invoiceDate === other.invoiceDate &&
-        invoice.currency === other.currency &&
-        invoice.total === other.total;
-      return sameReference || sameVendorDateTotal;
-    }),
-  );
-  const hasHighSpendingOutlier = LEDGER_CURRENCIES.some((currency) => {
-    const amounts = invoices
-      .filter((invoice) => invoice.currency === currency)
-      .map((invoice) => invoice.total);
-    if (amounts.length < 3) return false;
-    const largest = amounts.reduce((max, amount) =>
-      amount > max ? amount : max,
-    );
-    const average =
-      amounts.reduce((sum, amount) => sum + amount, 0n) /
-      BigInt(amounts.length);
-    return average > 0n && largest >= average * 2n;
-  });
-  const draftCount = invoices.filter(
-    (invoice) => invoice.paymentStatus === "draft",
-  ).length;
   const reviewInvoices = invoices.filter(
     (invoice) => invoice.status === "needsReview",
   );
@@ -130,25 +97,29 @@ export function askLocalVaultAgent(
     .join("; ");
   const asksReview =
     /\b(review|check|problem|issue|needs review)\b/i.test(question) ||
-    /जाँच|समीक्षा|समस्या/.test(question);
+    /जाँच|समीक्षा|समस्या|പരിശോധിക്കുക|പ്രശ്നം|പിഴവ്/.test(question);
   const asksLargest =
     /\b(biggest|largest|highest|most expensive)\b/i.test(question) ||
-    /सबसे बड़ा|सबसे बड़ी|ठूलो|बेसी/.test(question);
+    /सबसे बड़ा|सबसे बड़ी|ठूलो|बेसी|ഏറ്റവും വലിയ|കൂടുതൽ ചെലവുള്ള/.test(question);
   const asksPaid =
     /\b(paid|collected|received)\b/i.test(question) ||
-    /प्राप्त|मिल/.test(question);
+    /प्राप्त|मिल|അടച്ചു|ലഭിച്ചു|പണമടച്ചു/.test(question);
   const asksDue =
     /\b(unpaid|pending|due|udhar|udharo|balance)\b/i.test(question) ||
-    /बाकी|बाँकी|बकाया|उधार|तिर्न/.test(question);
+    /बाकी|बाँकी|बकाया|उधार|तिर्न|കുടിശ്ശിക|അടയ്ക്കേണ്ട|ബാക്കി/.test(question);
   const asksTotal =
     /\b(total|volume|sum|how much|summary|overview)\b/i.test(question) ||
-    /कुल|जम्मा|कतेक|कति/.test(question);
+    /कुल|जम्मा|कतेक|ആകെ|മൊത്തം/.test(question);
   const asksCount =
-    /\b(how many|count|number of|invoices?)\b/i.test(question) ||
-    /कितने|कति|बिल|चालान/.test(question);
+    /\b(how many|count|number of)\b/i.test(question) ||
+    /कितने|कितनी|संख्या|कति(?:\s*(?:वटा|इनभ्वाइस|बिल|चालान))?|எണ്ണം|എത്ര(?:\s*(?:എണ്ണം|ഇൻവോയ്സ്|ബിൽ))?/.test(
+      question,
+    );
   const asksReminder =
     /\b(remind|reminder|message|statement)\b/i.test(question) ||
-    /याद दिला|रिमाइंड|स्टेटमेंट|बयान|संदेश|स्मरण/.test(question);
+    /याद दिला|रिमाइंड|स्टेटमेंट|बयान|संदेश|स्मरण|ഓർമ്മിപ്പി|സന്ദേശം|സ്റ്റേറ്റ്മെന്റ്/.test(
+      question,
+    );
   const mentionedParty = ledger.parties.find((party) =>
     lower.includes(party.name.toLocaleLowerCase()),
   );
@@ -163,6 +134,41 @@ export function askLocalVaultAgent(
     return preferredName
       ? `I remember your name is ${preferredName}.${remembered}`
       : `I haven’t saved any personal context yet.${remembered}`;
+  }
+
+  if (language === "Malayalam") {
+    if (asksReminder) {
+      return unpaid.length
+        ? `${unpaid.length} ഇൻവോയ്സുകൾക്ക് പണമടയ്ക്കാനുണ്ട്; ആകെ ബാക്കി ${renderAmounts(ledger.overview.pending)}.`
+        : "പണമടയ്ക്കാൻ ബാക്കിയുള്ള ഇൻവോയ്സുകളില്ല.";
+    }
+    if (asksLargest) {
+      return largestDetails
+        ? `ഓരോ കറൻസിയിലെയും ഏറ്റവും വലിയ ഇൻവോയ്സ്: ${largestDetails}.`
+        : "താരതമ്യം ചെയ്യാൻ ഇൻവോയ്സുകളൊന്നുമില്ല.";
+    }
+    if (asksReview) {
+      return `${ledger.overview.needsReview} ഇൻവോയ്സുകൾ പരിശോധിക്കേണ്ടതുണ്ട്${reviewDetails ? `: ${reviewDetails}` : ""}.`;
+    }
+    if (mentionedParty && asksDue) {
+      return `${mentionedParty.name} നൽകാനുള്ളത്: ${renderAmounts(mentionedParty.unpaid)}.`;
+    }
+    if (mentionedParty && asksPaid) {
+      return `${mentionedParty.name} നൽകിയിരിക്കുന്നത്: ${renderAmounts(mentionedParty.paid)}.`;
+    }
+    if (asksDue) {
+      return `${unpaid.length} ഇൻവോയ്സുകൾക്ക് പണമടയ്ക്കാനുണ്ട്. ആകെ ബാക്കി: ${renderAmounts(ledger.overview.pending)}.`;
+    }
+    if (asksPaid) {
+      return `${paidCount} ഇൻവോയ്സുകൾക്ക് പണം ലഭിച്ചു. ആകെ ലഭിച്ചത്: ${renderAmounts(ledger.overview.collected)}.`;
+    }
+    if (asksCount && !asksTotal) {
+      return `നിങ്ങളുടെ വോൾട്ടിൽ ${invoices.length} ഇൻവോയ്സുകളുണ്ട്.`;
+    }
+    if (asksTotal) {
+      return `${invoices.length} ഇൻവോയ്സുകളുടെ ആകെ വോള്യം: ${renderAmounts(ledger.overview.volume)}.`;
+    }
+    return `നമസ്കാരം${preferredName ? `, ${preferredName}` : ""}! നിങ്ങളുടെ ഇൻവോയ്സുകളിലും ദൈനംദിന ബിസിനസ് കാര്യങ്ങളിലും സഹായിക്കാൻ ഞാൻ ഇവിടെയുണ്ട്. എന്താണ് ചെയ്യേണ്ടത്?`;
   }
 
   if (language === "Hindi") {
@@ -191,18 +197,13 @@ export function askLocalVaultAgent(
     if (asksPaid) {
       return `${paidCount} इनवॉइस का भुगतान मिला है। कुल प्राप्त राशि: ${renderAmounts(ledger.overview.collected)}।`;
     }
-    if (asksTotal || asksCount) {
-      return `आपके पास ${invoices.length} इनवॉइस हैं। कुल वॉल्यूम: ${renderAmounts(ledger.overview.volume)}। ${draftCount} ड्राफ्ट हैं।`;
+    if (asksCount && !asksTotal) {
+      return `आपके पास ${invoices.length} इनवॉइस हैं।`;
     }
-    const notices = [
-      hasPossibleDuplicate ? "मुझे एक संभावित डुप्लिकेट बिल दिखा।" : "",
-      hasMathMismatch ? "एक बिल का कुल हिसाब दोबारा जाँचना चाहिए।" : "",
-      hasHighSpendingOutlier
-        ? "एक बिल आपके बाकी बिलों से काफ़ी बड़ा है—इसे देख लेना ठीक रहेगा।"
-        : "",
-      unpaid.length > 0 ? "कुछ बिल अभी भुगतान के लिए बाकी हैं।" : "",
-    ].filter(Boolean);
-    return `नमस्ते${preferredName ? `, ${preferredName}` : ""}! मैं आपके बिल और रोज़मर्रा के व्यवसाय के काम में मदद के लिए यहाँ हूँ।${notices.length ? ` ${notices.join(" ")}` : ""}`;
+    if (asksTotal) {
+      return `${invoices.length} इनवॉइस का कुल वॉल्यूम: ${renderAmounts(ledger.overview.volume)}।`;
+    }
+    return `नमस्ते${preferredName ? `, ${preferredName}` : ""}! मैं आपके इनवॉइस और रोज़मर्रा के व्यवसाय के काम में मदद के लिए यहाँ हूँ। आप किस पर काम करना चाहेंगे?`;
   }
 
   if (language === "Nepali") {
@@ -231,16 +232,13 @@ export function askLocalVaultAgent(
     if (asksPaid) {
       return `${paidCount} इनभ्वाइसको भुक्तानी प्राप्त भएको छ। जम्मा प्राप्त: ${renderAmounts(ledger.overview.collected)}।`;
     }
-    if (asksTotal || asksCount) {
-      return `तपाईंका ${invoices.length} इनभ्वाइस छन्। जम्मा कारोबार: ${renderAmounts(ledger.overview.volume)}। ${draftCount} ड्राफ्ट छन्।`;
+    if (asksCount && !asksTotal) {
+      return `तपाईंका ${invoices.length} इनभ्वाइस छन्।`;
     }
-    const notices = [
-      hasPossibleDuplicate ? "एउटा बिल दोहोरिएको हुन सक्छ।" : "",
-      hasMathMismatch ? "एउटा बिलको हिसाब फेरि जाँच गर्नुपर्छ।" : "",
-      hasHighSpendingOutlier ? "एउटा बिल अरूभन्दा धेरै ठूलो छ—एकपटक हेर्नुहोस्।" : "",
-      unpaid.length > 0 ? "केही बिलको भुक्तानी बाँकी छ।" : "",
-    ].filter(Boolean);
-    return `नमस्कार${preferredName ? `, ${preferredName}` : ""}! म तपाईंका बिल र दैनिक व्यवसायका काममा सहयोग गर्न यहाँ छु।${notices.length ? ` ${notices.join(" ")}` : ""}`;
+    if (asksTotal) {
+      return `${invoices.length} इनभ्वाइसको जम्मा कारोबार: ${renderAmounts(ledger.overview.volume)}।`;
+    }
+    return `नमस्कार${preferredName ? `, ${preferredName}` : ""}! म तपाईंका इनभ्वाइस र दैनिक व्यवसायका काममा सहयोग गर्न यहाँ छु। के गर्न चाहनुहुन्छ?`;
   }
 
   if (language === "Maithili") {
@@ -269,16 +267,13 @@ export function askLocalVaultAgent(
     if (asksPaid) {
       return `${paidCount} इनवॉइसक भुगतान भेटल अछि। कुल प्राप्त राशि: ${renderAmounts(ledger.overview.collected)}।`;
     }
-    if (asksTotal || asksCount) {
-      return `अहाँक ${invoices.length} इनवॉइस अछि। कुल वॉल्यूम: ${renderAmounts(ledger.overview.volume)}। ${draftCount} ड्राफ्ट अछि।`;
+    if (asksCount && !asksTotal) {
+      return `अहाँक वॉल्टमे ${invoices.length} इनवॉइस अछि।`;
     }
-    const notices = [
-      hasPossibleDuplicate ? "एकटा बिल दोहरायल भ' सकैत अछि।" : "",
-      hasMathMismatch ? "एकटा बिलक हिसाब फेर जाँचबाक चाही।" : "",
-      hasHighSpendingOutlier ? "एकटा बिल बाकी बिलसँ बहुत पैघ अछि—एक बेर देखू।" : "",
-      unpaid.length > 0 ? "किछु बिलक भुगतान बाकी अछि।" : "",
-    ].filter(Boolean);
-    return `नमस्कार${preferredName ? `, ${preferredName}` : ""}! हम अहाँक बिल आ रोजक व्यवसायिक काजमे मदद करबाक लेल एतय छी।${notices.length ? ` ${notices.join(" ")}` : ""}`;
+    if (asksTotal) {
+      return `${invoices.length} इनवॉइसक कुल वॉल्यूम: ${renderAmounts(ledger.overview.volume)}।`;
+    }
+    return `नमस्कार${preferredName ? `, ${preferredName}` : ""}! हम अहाँक इनवॉइस आ रोजक व्यवसायिक काजमे मदद करबाक लेल एतय छी। की करबाक अछि?`;
   }
 
   if (asksLargest) {
@@ -308,21 +303,16 @@ export function askLocalVaultAgent(
   if (asksPaid) {
     return `${paidCount} invoice${paidCount === 1 ? "" : "s"} paid; collected ${renderAmounts(ledger.overview.collected)}.`;
   }
-  if (asksTotal || asksCount) {
-    return `${invoices.length} invoice${invoices.length === 1 ? "" : "s"} in your vault. Total volume: ${renderAmounts(ledger.overview.volume)}. ${draftCount} draft${draftCount === 1 ? "" : "s"} need review.`;
+  if (asksCount && !asksTotal) {
+    return `You have ${invoices.length} invoice${invoices.length === 1 ? "" : "s"} in your vault.`;
+  }
+  if (asksTotal) {
+    return `${invoices.length} invoice${invoices.length === 1 ? "" : "s"} in your vault. Total volume: ${renderAmounts(ledger.overview.volume)}.`;
   }
   if (asksReminder) {
     return unpaid.length
       ? `There are ${unpaid.length} unpaid invoices totaling ${renderAmounts(ledger.overview.pending)}. You can send a party statement from Parties / Khata.`
       : "There are no unpaid invoices to remind customers about.";
   }
-  const notices = [
-    hasPossibleDuplicate ? "I noticed a possible duplicate invoice." : "",
-    hasMathMismatch ? "One invoice's math needs another look." : "",
-    hasHighSpendingOutlier
-      ? "One invoice is much larger than the others—worth a quick look."
-      : "",
-    unpaid.length > 0 ? "Some invoices are still marked unpaid." : "",
-  ].filter(Boolean);
-  return `Hello${preferredName ? `, ${preferredName}` : ""}! I’m here to help with your invoices and day-to-day business tasks. What would you like to work on.${notices.length ? ` ${notices.join(" ")}` : ""}`;
+  return `Hello${preferredName ? `, ${preferredName}` : ""}! I’m here to help with your invoices and day-to-day business tasks. What would you like to work on?`;
 }

@@ -78,7 +78,11 @@ export function VoiceControls({
         if (isFinal && transcript) finalTranscriptRef.current = transcript;
       },
       onError: (message) => {
-        if (message === "network" || message === "service-not-allowed") {
+        if (
+          message === "network" ||
+          message === "service-not-allowed" ||
+          message === "language-not-supported"
+        ) {
           liveModeRef.current = false;
           lastFallbackSpokenReplyRef.current = latestReply;
           setRecognitionUnavailable(true);

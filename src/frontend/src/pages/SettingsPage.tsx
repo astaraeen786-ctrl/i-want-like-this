@@ -122,14 +122,10 @@ export default function SettingsPage() {
                 </div>
               </div>
 
-              {draft.aiProvider !== "ollama" ? (
+              {draft.aiProvider === "cloud" ? (
                 <>
                   <div className="space-y-2">
-                    <Label>
-                      {draft.aiProvider === "auto"
-                        ? "Optional personal API key"
-                        : "Cloud provider"}
-                    </Label>
+                    <Label>Cloud provider</Label>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
@@ -167,17 +163,11 @@ export default function SettingsPage() {
                       </Button>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {draft.aiProvider === "auto" && !draft.cloudApiKey.trim()
-                        ? "Built-in Gemini Cloud AI (no API key required)"
-                        : configuredAiEndpoint(draft)}
+                      {configuredAiEndpoint(draft)}
                     </p>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="cloud-api-key">
-                      {draft.aiProvider === "auto"
-                        ? "Optional cloud API key (BYOK)"
-                        : "Cloud API key"}
-                    </Label>
+                    <Label htmlFor="cloud-api-key">Cloud API key</Label>
                     <Input
                       id="cloud-api-key"
                       data-ocid="settings.cloud_api_key_input"
@@ -195,6 +185,12 @@ export default function SettingsPage() {
                     </p>
                   </div>
                 </>
+              ) : draft.aiProvider === "auto" ? (
+                <p className="rounded-2xl border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+                  Built-in Cloudflare Workers AI is available online without a
+                  personal API key. Auto falls back to local Ollama and then the
+                  offline vault assistant.
+                </p>
               ) : (
                 <div className="space-y-2">
                   <Label htmlFor="ollama-endpoint">Ollama endpoint</Label>
@@ -216,14 +212,12 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {(draft.aiProvider !== "auto" || draft.cloudApiKey.trim()) && (
+              {draft.aiProvider !== "auto" && (
                 <div className="space-y-2">
                   <Label htmlFor="ollama-model">
-                    {draft.aiProvider === "auto"
-                      ? "Personal API model"
-                      : draft.aiProvider === "cloud"
-                        ? "Cloud model"
-                        : "Ollama model"}
+                    {draft.aiProvider === "cloud"
+                      ? "Cloud model"
+                      : "Ollama model"}
                   </Label>
                   <Input
                     id="ollama-model"
@@ -268,11 +262,13 @@ export default function SettingsPage() {
                 invoice text local.{" "}
                 {draft.aiProvider === "auto" ? (
                   <>
-                    Auto tries built-in Gemini Cloud AI first when online, then
-                    local Ollama, then the offline vault assistant. Cloud
-                    processing requires your explicit consent above. Your vault
-                    remains stored locally. The optional local fallback uses
-                    qwen2.5:3b (`ollama pull qwen2.5:3b`).{" "}
+                    Auto tries built-in Cloudflare Workers AI first when online,
+                    then local Ollama with a 2.5-second limit, then the offline
+                    vault assistant. General AI help works without the consent
+                    checkbox; invoice text and vault summaries are shared only
+                    after you explicitly opt in. Your vault remains stored
+                    locally. The local fallback uses qwen2.5:3b (`ollama pull
+                    qwen2.5:3b`).{" "}
                   </>
                 ) : draft.aiProvider === "cloud" ? (
                   "The selected cloud provider receives text only after you enable the consent above. Your vault remains stored locally. "
@@ -314,7 +310,9 @@ export default function SettingsPage() {
                 data-ocid="settings.save_button"
                 disabled={
                   saveSettings.isPending ||
-                  (isRemote && !draft.allowRemoteInvoiceProcessing)
+                  (isRemote &&
+                    draft.aiProvider !== "auto" &&
+                    !draft.allowRemoteInvoiceProcessing)
                 }
                 className="h-11 w-full rounded-full bg-primary-gradient text-primary-foreground shadow-subtle hover:shadow-lift press sm:w-auto sm:px-6"
               >

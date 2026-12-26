@@ -17,7 +17,6 @@ import { formatCents } from "@/lib/money";
 import { speak, stopSpeaking } from "@/lib/speech";
 import {
   CLOUD_AI_CONSENT_MESSAGE,
-  CLOUD_AI_UNAVAILABLE_MESSAGE,
   OLLAMA_UNAVAILABLE_MESSAGE,
 } from "@/services/aiAssistant";
 import {
@@ -25,7 +24,6 @@ import {
   listLocalInvoicesForExport,
 } from "@/services/localInvoices";
 import { shareFile, shareText } from "@/services/nativeShare";
-import { configuredAiEndpoint } from "@/services/settings";
 import type { Id, InvoiceSummary } from "@/types";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -320,18 +318,31 @@ export default function AssistantPage() {
     ? "vault"
     : (assistantMode ??
       (settings?.aiProvider === "auto"
-        ? "live"
+        ? null
         : settings?.aiProvider === "cloud"
           ? settings.cloudApiKey.trim() && settings.allowRemoteInvoiceProcessing
             ? "live"
             : "vault"
-          : "ollama"));
+          : settings?.aiProvider === "ollama"
+            ? "ollama"
+            : null));
   const modeLabel =
     mode === "live"
       ? "Live Cloud AI"
       : mode === "ollama"
         ? "Local Ollama"
-        : "Offline Vault Mode";
+        : mode === "vault"
+          ? "Offline Vault Mode"
+          : "Cloud AI ready";
+  const showSettingsLink =
+    !(settings?.aiProvider === "auto" && assistantMode === "live") &&
+    (latestReply === CLOUD_AI_CONSENT_MESSAGE ||
+      errorMessage === CLOUD_AI_CONSENT_MESSAGE ||
+      errorMessage === OLLAMA_UNAVAILABLE_MESSAGE ||
+      (assistantMode === "vault" && isOnline) ||
+      (settings?.aiProvider === "cloud" &&
+        settings.cloudApiKey.trim() &&
+        !settings.allowRemoteInvoiceProcessing));
 
   return (
     <PageContainer>
@@ -387,19 +398,7 @@ export default function AssistantPage() {
               onRetry={handleRetry}
             />
             <div className="mt-3 shrink-0 space-y-3">
-              {(latestReply === OLLAMA_UNAVAILABLE_MESSAGE ||
-                latestReply === CLOUD_AI_UNAVAILABLE_MESSAGE ||
-                latestReply === CLOUD_AI_CONSENT_MESSAGE ||
-                errorMessage === OLLAMA_UNAVAILABLE_MESSAGE ||
-                errorMessage === CLOUD_AI_UNAVAILABLE_MESSAGE ||
-                errorMessage === CLOUD_AI_CONSENT_MESSAGE ||
-                (assistantMode === "vault" && isOnline) ||
-                (settings?.aiProvider === "auto" &&
-                  isOnline &&
-                  Boolean(settings.cloudApiKey.trim()) &&
-                  (!settings.allowRemoteInvoiceProcessing ||
-                    settings.remoteInvoiceConsentEndpoint !==
-                      configuredAiEndpoint(settings)))) && (
+              {showSettingsLink && (
                 <Button
                   asChild
                   variant="outline"
@@ -408,14 +407,12 @@ export default function AssistantPage() {
                 >
                   <Link to="/settings">
                     {settingsQuery.data?.aiProvider === "cloud" &&
-                    settingsQuery.data.cloudApiKey.trim()
+                    settingsQuery.data.cloudApiKey.trim() &&
+                    !settingsQuery.data.allowRemoteInvoiceProcessing
                       ? "Enable remote invoice processing in Settings to use cloud AI"
-                      : settingsQuery.data?.aiProvider === "auto" &&
-                          settingsQuery.data.cloudApiKey.trim()
-                        ? "Enable remote invoice processing in Settings to use your BYOK key"
-                        : settingsQuery.data?.aiProvider === "auto"
-                          ? "Enable cloud AI in Settings (optional; API key not required)"
-                          : "On mobile? Add a free Gemini or Groq API key in Settings"}
+                      : settingsQuery.data?.aiProvider === "ollama"
+                        ? "Review local AI settings"
+                        : "Review AI settings"}
                   </Link>
                 </Button>
               )}

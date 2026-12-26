@@ -34,6 +34,37 @@ function recordId(id: Id): string {
   return `conversation:${id}`;
 }
 
+function usablePreferredName(name: string | undefined): string {
+  const cleaned = name?.trim().replace(/[.。]+$/u, "") ?? "";
+  return /^admin$/iu.test(cleaned) ? "" : cleaned.slice(0, 80);
+}
+
+function nameCorrectionReply(name: string, language: string): string {
+  if (language === "Hindi") {
+    return `माफ़ कीजिए, ${name} — अब से मैं आपको ${name} कहकर बुलाऊँगा।`;
+  }
+  if (language === "Nepali") {
+    return `माफ गर्नुहोस्, ${name} — अबदेखि म तपाईंलाई ${name} भनेर सम्बोधन गर्नेछु।`;
+  }
+  if (language === "Maithili") {
+    return `क्षम करू, ${name} — आब सँ हम अहाँके ${name} कहब।`;
+  }
+  if (language === "Malayalam") {
+    return `ക്ഷമിക്കണം, ${name} — ഇനി മുതൽ ഞാൻ നിങ്ങളെ ${name} എന്ന് വിളിക്കും.`;
+  }
+  return `I’m sorry about that, ${name} — I’ll use ${name} from now on.`;
+}
+
+function nameClarificationReply(language: string): string {
+  if (language === "Hindi") return "माफ़ कीजिए। मैं आपको किस नाम से बुलाऊँ?";
+  if (language === "Nepali") return "माफ गर्नुहोस्। म तपाईंलाई के नामले बोलाऊँ?";
+  if (language === "Maithili") return "क्षम करू। हम अहाँके कोन नाम सँ बजाबी?";
+  if (language === "Malayalam") {
+    return "ക്ഷമിക്കണം. നിങ്ങളെ ഏത് പേരിലാണ് വിളിക്കേണ്ടത്?";
+  }
+  return "I’m sorry about that. What name would you like me to use?";
+}
+
 async function saveConversation(
   value: ConversationWithMessages,
 ): Promise<void> {
@@ -110,7 +141,9 @@ export async function sendLocalAssistantMessage(
   ]);
   let memory: AssistantMemory = {
     ...storedMemory,
-    preferredName: storedMemory.preferredName || contact?.name || "",
+    preferredName:
+      usablePreferredName(contact?.name) ||
+      usablePreferredName(storedMemory.preferredName),
   };
   const rejectedName =
     /\b(?:i am|i['’]m)\s+not\s+[\p{L}\p{M}][\p{L}\p{M}'’-]*/iu.test(normalized);
@@ -138,7 +171,7 @@ export async function sendLocalAssistantMessage(
     const assistantMessage: Message = {
       id: crypto.randomUUID(),
       conversationId,
-      content: `I’m sorry about that, ${name} — I’ll use ${name} from now on.`,
+      content: nameCorrectionReply(name, replyLanguage ?? memory.language),
       createdAt: Date.now(),
       role: "assistant",
     };
@@ -161,7 +194,7 @@ export async function sendLocalAssistantMessage(
     const assistantMessage: Message = {
       id: crypto.randomUUID(),
       conversationId,
-      content: "I’m sorry about that. What name would you like me to use?",
+      content: nameClarificationReply(replyLanguage ?? memory.language),
       createdAt: Date.now(),
       role: "assistant",
     };

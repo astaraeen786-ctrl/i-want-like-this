@@ -12,7 +12,7 @@ import type { ExtractedInvoice } from "./localInvoices";
 import { configuredAiEndpoint } from "./settings";
 
 const SYSTEM_PROMPT =
-  "You are Pearly, a warm, articulate personal manager for a small business. Address the user by their preferred first name naturally, not in every sentence. Reply clearly, casually, respectfully, and concisely in the requested language. Do not volunteer account totals, invoice lists, or financial details unless the user asks for them. When asked, use the provided live invoice summary as the source of truth, keep currencies separate, and proactively mention relevant duplicate charges, math mismatches, unpaid invoices, and clear high-spending outliers without volunteering totals. Only describe a bill as overdue when its due date is available. Return only JSON with one string field named response.";
+  "You are Pearly, a warm, casual, respectful, concise personal manager for a small business. Address the user by their registered preferred first name naturally, not in every sentence. Reply in the user's active language (English, Hindi, Nepali, Maithili, or Malayalam), following explicit language requests. Do not volunteer invoice totals, invoice lists, duplicate alerts, or other financial details unless the user asks or they are directly relevant. When invoice data is provided, use it as the source of truth and keep currencies separate. Never invent invoice details or call a bill overdue unless its due date is available. Return only JSON with one string field named response.";
 
 const EXTRACTION_PROMPT =
   "Extract invoice details from the supplied text or image and return only one JSON object with exactly these fields: vendor (string), invoiceNumber (string), invoiceDate (YYYY-MM-DD string), currency (NPR, INR, or USD), items (array of objects with description (string), quantity (integer), and unitPrice (decimal string in minor units as '1250.50')), discount (decimal string), tax (decimal string), and printedTotal (decimal string). Never return floating-point numbers or integers in place of decimal strings. Use empty strings, zero decimal strings, or an empty array when absent. Do not infer or invent a printed total.";
@@ -81,8 +81,12 @@ async function requestJson(
   messages: OllamaMessage[],
   settings: AppSettings,
   timeoutMs = 90_000,
+  remoteMessages: OllamaMessage[] = messages,
 ): Promise<AiReply> {
-  const requestCloud = async (useBuiltInEndpoint: boolean): Promise<string> => {
+  const requestCloud = async (
+    useBuiltInEndpoint: boolean,
+    requestMessages: OllamaMessage[] = messages,
+  ): Promise<string> => {
     if (!useBuiltInEndpoint && !settings.cloudApiKey.trim()) {
       throw new Error(CLOUD_AI_UNAVAILABLE_MESSAGE);
     }
@@ -98,11 +102,11 @@ async function requestJson(
         : settings.cloudProvider === "gemini"
           ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`
           : "https://api.groq.com/openai/v1/chat/completions";
-      const systemText = messages
+      const systemText = requestMessages
         .filter((message) => message.role === "system")
         .map((message) => message.content)
         .join("\n");
-      const contents = messages
+      const contents = requestMessages
         .filter((message) => message.role !== "system")
         .map((message) => ({
           role: message.role === "assistant" ? "model" : "user",
@@ -113,7 +117,7 @@ async function requestJson(
       };
       let body: string;
       if (useBuiltInEndpoint) {
-        body = JSON.stringify({ messages });
+        body = JSON.stringify({ messages: requestMessages });
       } else if (settings.cloudProvider === "gemini") {
         headers["x-goog-api-key"] = settings.cloudApiKey;
         body = JSON.stringify({
@@ -125,7 +129,7 @@ async function requestJson(
         headers.Authorization = `Bearer ${settings.cloudApiKey}`;
         body = JSON.stringify({
           model: settings.ollamaModel,
-          messages,
+          messages: requestMessages,
           response_format: { type: "json_object" },
         });
       }
@@ -233,14 +237,10 @@ async function requestJson(
   };
 
   if (settings.aiProvider === "auto") {
-    const hasByokConsent =
-      settings.allowRemoteInvoiceProcessing &&
-      settings.remoteInvoiceConsentEndpoint === configuredAiEndpoint(settings);
     if (isOnline()) {
       try {
-        const useByok = Boolean(settings.cloudApiKey.trim()) && hasByokConsent;
         return {
-          content: await requestCloud(!useByok),
+          content: await requestCloud(true, remoteMessages),
           mode: "live",
         };
       } catch {
@@ -251,7 +251,7 @@ async function requestJson(
       content: await requestOllama(
         "http://localhost:11434/api/chat",
         "qwen2.5:3b",
-        Math.min(timeoutMs, 15_000),
+        2_500,
       ),
       mode: "ollama",
     };
@@ -317,11 +317,14 @@ export async function askAssistantWithMode(
   memory?: AssistantMemory,
 ): Promise<{ reply: string; mode: AssistantAiMode }> {
   const endpoint = configuredAiEndpoint(settings);
+  const canShareVaultContext =
+    isLocalEndpoint(endpoint) ||
+    (settings.allowRemoteInvoiceProcessing &&
+      settings.remoteInvoiceConsentEndpoint === endpoint);
   if (
     settings.aiProvider !== "auto" &&
     !isLocalEndpoint(endpoint) &&
-    (!settings.allowRemoteInvoiceProcessing ||
-      settings.remoteInvoiceConsentEndpoint !== endpoint)
+    !canShareVaultContext
   ) {
     throw new Error(CLOUD_AI_CONSENT_MESSAGE);
   }
@@ -373,8 +376,22 @@ export async function askAssistantWithMode(
     })),
     { role: "user", content },
   ];
+  const remoteMessages = canShareVaultContext
+    ? messages
+    : [
+        {
+          role: "system" as const,
+          content: `${SYSTEM_PROMPT}\n${languageInstruction}\nInvoice context and saved personal details have not been shared. Do not guess or invent invoice details.`,
+        },
+        { role: "user" as const, content },
+      ];
   const timeoutMs = settings.aiProvider === "ollama" ? 15_000 : 90_000;
-  const result = await requestJson(messages, settings, timeoutMs);
+  const result = await requestJson(
+    messages,
+    settings,
+    timeoutMs,
+    remoteMessages,
+  );
   try {
     return { reply: parseResponse(result.content), mode: result.mode };
   } catch (cause) {
@@ -385,7 +402,7 @@ export async function askAssistantWithMode(
       ollamaEndpoint: "http://localhost:11434/api/chat",
       ollamaModel: "qwen2.5:3b",
     };
-    const localResult = await requestJson(messages, localSettings, 15_000);
+    const localResult = await requestJson(messages, localSettings, 2_500);
     return { reply: parseResponse(localResult.content), mode: "ollama" };
   }
 }
@@ -419,12 +436,13 @@ export async function extractInvoiceData(
   settings: AppSettings,
 ): Promise<ExtractedInvoice | null> {
   if (!text.trim()) return null;
-  if (
-    settings.aiProvider !== "auto" &&
-    !isLocalEndpoint(configuredAiEndpoint(settings)) &&
-    (!settings.allowRemoteInvoiceProcessing ||
-      settings.remoteInvoiceConsentEndpoint !== configuredAiEndpoint(settings))
-  ) {
+  const endpoint = configuredAiEndpoint(settings);
+  const remoteConsentMatches =
+    settings.allowRemoteInvoiceProcessing &&
+    settings.remoteInvoiceConsentEndpoint === endpoint;
+  const canSendInvoiceRemotely =
+    isLocalEndpoint(endpoint) || remoteConsentMatches;
+  if (settings.aiProvider !== "auto" && !canSendInvoiceRemotely) {
     throw new RemoteInvoiceConsentRequiredError();
   }
   const messages: OllamaMessage[] = [
@@ -489,7 +507,20 @@ export async function extractInvoiceData(
       ),
     };
   };
-  const result = await requestJson(messages, settings);
+  const requestSettings: AppSettings =
+    settings.aiProvider === "auto" && !canSendInvoiceRemotely
+      ? {
+          ...settings,
+          aiProvider: "ollama",
+          ollamaEndpoint: "http://localhost:11434/api/chat",
+          ollamaModel: "qwen2.5:3b",
+        }
+      : settings;
+  const result = await requestJson(
+    messages,
+    requestSettings,
+    settings.aiProvider === "auto" && !canSendInvoiceRemotely ? 2_500 : 90_000,
+  );
   try {
     return parseInvoice(result.content);
   } catch (cause) {
@@ -502,7 +533,7 @@ export async function extractInvoiceData(
         ollamaEndpoint: "http://localhost:11434/api/chat",
         ollamaModel: "qwen2.5:3b",
       },
-      15_000,
+      2_500,
     );
     return parseInvoice(localResult.content);
   }
