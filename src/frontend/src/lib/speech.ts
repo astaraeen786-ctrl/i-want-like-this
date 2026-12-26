@@ -34,9 +34,9 @@ export function voiceOption(code: string): VoiceLanguage {
 
 /** Explains that voice relies on the browser and Maithili support varies. */
 export const speechSupportNote =
-  "Voice uses your browser's speech features. Maithili and Malayalam support depends on your browser.";
+  "Voice uses your browser's speech features. Audio recording is used when speech recognition is unavailable.";
 export const speechRecognitionFallbackNote =
-  "Speech recognition isn't available in this browser. You can continue by typing.";
+  "Speech recognition isn't available in this browser. Pearly will use a voice recording instead.";
 
 /* ------------------------------------------------------------------ */
 /* Minimal Web Speech typings (not in the standard DOM lib).          */
@@ -115,6 +115,135 @@ export interface RecognizerHandlers {
 export interface Recognizer {
   start: () => void;
   stop: () => void;
+  abort: () => void;
+}
+
+export interface RecordedAudio {
+  audioBase64: string;
+  audioMimeType: "audio/webm" | "audio/mp4";
+}
+
+export interface AudioRecording {
+  stop: () => void;
+  cancel: () => void;
+}
+
+const MAX_VOICE_RECORDING_BYTES = 4_500_000;
+
+export function isAudioCaptureSupported(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    !!navigator.mediaDevices?.getUserMedia &&
+    typeof MediaRecorder !== "undefined"
+  );
+}
+
+export async function startAudioRecording(
+  onComplete: (audio: RecordedAudio) => void,
+  onError: (message: string) => void,
+): Promise<AudioRecording> {
+  if (!isAudioCaptureSupported()) {
+    throw new Error("Voice recording isn't supported in this browser.");
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  let recorder: MediaRecorder;
+  try {
+    const preferredType = [
+      "audio/webm;codecs=opus",
+      "audio/webm",
+      "audio/mp4",
+    ].find((type) => MediaRecorder.isTypeSupported(type));
+    recorder = new MediaRecorder(
+      stream,
+      preferredType ? { mimeType: preferredType } : undefined,
+    );
+  } catch {
+    for (const track of stream.getTracks()) track.stop();
+    throw new Error("Voice recording couldn't start on this device.");
+  }
+
+  const chunks: Blob[] = [];
+  let cancelled = false;
+  let recordedBytes = 0;
+  const stopTracks = () => {
+    for (const track of stream.getTracks()) track.stop();
+  };
+  recorder.ondataavailable = (event) => {
+    if (event.data.size === 0) return;
+    recordedBytes += event.data.size;
+    if (recordedBytes > MAX_VOICE_RECORDING_BYTES) {
+      cancelled = true;
+      onError(
+        "That voice recording is too long. Please try a shorter message.",
+      );
+      if (recorder.state === "recording") recorder.stop();
+      stopTracks();
+      return;
+    }
+    chunks.push(event.data);
+  };
+  recorder.onerror = () => {
+    if (!cancelled) {
+      cancelled = true;
+      onError("Voice recording failed. Please try again.");
+    }
+    stopTracks();
+  };
+  recorder.onstop = () => {
+    stopTracks();
+    if (cancelled) return;
+    const blob = new Blob(chunks, { type: recorder.mimeType });
+    const mimeType = blob.type.split(";")[0];
+    if (
+      blob.size === 0 ||
+      (mimeType !== "audio/webm" && mimeType !== "audio/mp4")
+    ) {
+      onError("The voice recording was empty or used an unsupported format.");
+      return;
+    }
+    if (blob.size > MAX_VOICE_RECORDING_BYTES) {
+      onError(
+        "That voice recording is too long. Please try a shorter message.",
+      );
+      return;
+    }
+    void blob
+      .arrayBuffer()
+      .then((buffer) => {
+        const bytes = new Uint8Array(buffer);
+        let binary = "";
+        for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+          binary += String.fromCharCode(
+            ...bytes.subarray(offset, offset + 0x8000),
+          );
+        }
+        onComplete({
+          audioBase64: btoa(binary),
+          audioMimeType: mimeType,
+        });
+      })
+      .catch(() =>
+        onError("The voice recording couldn't be prepared. Please try again."),
+      );
+  };
+
+  try {
+    recorder.start();
+  } catch {
+    stopTracks();
+    throw new Error("Voice recording couldn't start on this device.");
+  }
+
+  return {
+    stop: () => {
+      if (recorder.state === "recording") recorder.stop();
+    },
+    cancel: () => {
+      cancelled = true;
+      if (recorder.state === "recording") recorder.stop();
+      else stopTracks();
+    },
+  };
 }
 
 /** Wrap `SpeechRecognition` for one language; returns start/stop handles. */
@@ -127,6 +256,7 @@ export function createRecognizer(
     return {
       start: () => onError?.("service-not-allowed"),
       stop: () => undefined,
+      abort: () => undefined,
     };
   }
 
@@ -168,6 +298,13 @@ export function createRecognizer(
     stop: () => {
       try {
         recognition.stop();
+      } catch {
+        /* already stopped */
+      }
+    },
+    abort: () => {
+      try {
+        recognition.abort();
       } catch {
         /* already stopped */
       }

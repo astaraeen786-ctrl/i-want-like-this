@@ -144,7 +144,7 @@ Fraunces serif "Pearly" wordmark with a sapphire pearl dot, paired with plump 1.
 - Language selector: `Label` `Voice language` (`text-xs uppercase tracking-wider text-muted-foreground`) + shadcn `Select` (`rounded-xl glass-rim`) options: `English`, `Nepali`, `Hindi`, `Maithili`, `Malayalam`.
 - `Speak` button: secondary pill with `Mic` icon; while active becomes `Listening…` with `listening-pulse` + `Square`/`Stop` affordance; label toggles `Speak` → `Listening…` → `Stop`.
 - `Read aloud` on each assistant bubble: ghost text button `text-xs text-muted-foreground hover:text-foreground` with `Volume2` icon; while speaking label becomes `Stop reading` with `VolumeX`.
-- Note (`text-xs text-muted-foreground`): `Voice uses your browser's speech features. Maithili and Malayalam support depends on your browser.`
+- Note (`text-xs text-muted-foreground`): `Voice uses your browser's speech features. Pearly records audio when speech recognition isn't available.`
 
 ## My Details Screen (`/contact`, nav "My details")
 
@@ -178,5 +178,5 @@ Fraunces serif "Pearly" wordmark with a sapphire pearl dot, paired with plump 1.
 - Actions: `Save corrections`, `Approve invoice`, `Mark as Paid`, `Export CSV`
 - Nav labels: `Invoices`, `Khata`, `Assistant`, `My details`, `Settings`
 - Assistant: title `Assistant`, subtitle `Ask anything about your business.`, `New chat`, `Chats`, placeholder `Ask a business question`, `Send`, pending `Thinking…`, retry `Try again`, empty `Ask your first question to get started.`
-- Voice: `Voice language`, options `English`/`Nepali`/`Hindi`/`Maithili`, `Speak`, `Listening…`, `Stop`, `Read aloud`, `Stop reading`, note `Voice uses your browser's speech features. Maithili support depends on your browser.`
+- Voice: `Voice language`, options `English`/`Nepali`/`Hindi`/`Maithili`, `Speak`, `Listening…`, `Stop`, `Read aloud`, `Stop reading`, note `Voice uses your browser's speech features. Pearly records audio when speech recognition isn't available.`
 - My details: title `My details`, subtitle `Link your own phone and email so we can reach you.`, fields `Phone number`/`Email address`, `Save details`, `Send code`, `Verification code`, `Verify email`, status `Not verified`/`Verified`, success `Email verified`, error `That code is not correct. Try again.`

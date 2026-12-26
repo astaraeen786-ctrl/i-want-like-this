@@ -19,6 +19,7 @@ import {
   CLOUD_AI_CONSENT_MESSAGE,
   OLLAMA_UNAVAILABLE_MESSAGE,
 } from "@/services/aiAssistant";
+import type { AssistantAudioInput } from "@/services/aiAssistant";
 import {
   listLocalInvoices,
   listLocalInvoicesForExport,
@@ -88,7 +89,11 @@ export default function AssistantPage() {
   const [assistantMode, setAssistantMode] = useState<
     "live" | "ollama" | "vault" | null
   >(null);
-  const lastSentRef = useRef<string | null>(null);
+  const lastSentRef = useRef<{
+    content: string;
+    replyLanguage?: string;
+    audioInput?: AssistantAudioInput;
+  } | null>(null);
 
   const conversations = conversationsQuery.data ?? [];
   const messages = conversationQuery.data?.messages ?? [];
@@ -110,15 +115,21 @@ export default function AssistantPage() {
     };
   }, []);
 
-  const latestReply = useMemo(() => {
+  const latestAssistantMessage = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
-      if (messages[i].role === "assistant") return messages[i].content;
+      if (messages[i].role === "assistant") return messages[i];
     }
-    return "";
+    return undefined;
   }, [messages]);
+  const latestReply = latestAssistantMessage?.content ?? "";
+  const latestReplyId = latestAssistantMessage?.id.toString() ?? "";
 
   const send = useCallback(
-    async (text: string, replyLanguage?: string) => {
+    async (
+      text: string,
+      replyLanguage?: string,
+      audioInput?: AssistantAudioInput,
+    ) => {
       const content = text.trim();
       if (!content) return;
       const detectedLanguage = requestedLanguage(content);
@@ -139,7 +150,11 @@ export default function AssistantPage() {
         if (voiceLanguage) setSessionLanguage(voiceLanguage);
       }
       setErrorMessage(null);
-      lastSentRef.current = content;
+      lastSentRef.current = {
+        content,
+        replyLanguage: languageForReply,
+        audioInput,
+      };
       try {
         let conversationId = activeId;
         if (conversationId === undefined) {
@@ -151,6 +166,7 @@ export default function AssistantPage() {
           conversationId,
           content,
           replyLanguage: languageForReply,
+          audioInput,
         });
         setAssistantMode(turn.assistantMode ?? null);
       } catch (error) {
@@ -247,8 +263,10 @@ export default function AssistantPage() {
   }, [draft, runRequestedAction, send]);
 
   const handleRetry = useCallback(() => {
-    const content = lastSentRef.current;
-    if (content) void send(content);
+    const lastSent = lastSentRef.current;
+    if (lastSent) {
+      void send(lastSent.content, lastSent.replyLanguage, lastSent.audioInput);
+    }
   }, [send]);
 
   const handleNewChat = useCallback(() => {
@@ -310,6 +328,22 @@ export default function AssistantPage() {
       void send(text, replyLanguage);
     },
     [runRequestedAction, send],
+  );
+
+  const handleAudio = useCallback(
+    (
+      audioBase64: string,
+      audioMimeType: "audio/webm" | "audio/mp4",
+      replyLanguage?: string,
+    ) => {
+      setDraft("");
+      setActionNotice(null);
+      void send("Voice message", replyLanguage, {
+        audioBase64,
+        audioMimeType,
+      });
+    },
+    [send],
   );
 
   const isPending = sendMessage.isPending || createConversation.isPending;
@@ -462,7 +496,9 @@ export default function AssistantPage() {
                     setSessionLanguage(languageForVoiceCode(code));
                   }}
                   onTranscript={handleTranscript}
+                  onAudio={handleAudio}
                   latestReply={latestReply}
+                  latestReplyId={latestReplyId}
                 />
               }
             />

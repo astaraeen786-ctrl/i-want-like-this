@@ -8,6 +8,7 @@ import type {
   Message,
 } from "@/types";
 import {
+  type AssistantAudioInput,
   CLOUD_AI_CONSENT_MESSAGE,
   CLOUD_AI_UNAVAILABLE_MESSAGE,
   OllamaUnavailableError,
@@ -127,6 +128,7 @@ export async function sendLocalAssistantMessage(
   conversationId: Id,
   content: string,
   replyLanguage?: string,
+  audioInput?: AssistantAudioInput,
 ): Promise<AssistantTurn> {
   const conversation = await loadConversation(conversationId);
   if (!conversation) throw new Error("That conversation could not be found.");
@@ -134,6 +136,11 @@ export async function sendLocalAssistantMessage(
   if (!normalized) throw new Error("Type a question before sending.");
 
   const settings = await getAppSettings();
+  if (audioInput && settings.aiProvider !== "auto") {
+    throw new Error(
+      "Recorded voice questions require Automatic AI with Pearly's built-in cloud service.",
+    );
+  }
   const invoices = filterInvoicesByActiveHistoryDate(await listLocalInvoices());
   const [storedMemory, contact] = await Promise.all([
     getAssistantMemory(),
@@ -247,10 +254,12 @@ export async function sendLocalAssistantMessage(
         invoices,
         replyLanguage,
         memory,
+        audioInput,
       );
       reply = result.reply;
       assistantMode = result.mode;
     } catch (cause) {
+      if (audioInput) throw cause;
       const message = cause instanceof Error ? cause.message : "";
       const canUseLocalVault =
         settings.aiProvider === "auto" ||

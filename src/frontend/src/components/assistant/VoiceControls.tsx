@@ -8,15 +8,17 @@ import {
 import {
   VOICE_LANGUAGES,
   createRecognizer,
+  isAudioCaptureSupported,
   isSpeechRecognitionSupported,
   isSpeechSynthesisSupported,
   speak,
   speechRecognitionFallbackNote,
   speechSupportNote,
+  startAudioRecording,
   stopSpeaking,
   voiceOption,
 } from "@/lib/speech";
-import type { Recognizer } from "@/lib/speech";
+import type { AudioRecording, Recognizer } from "@/lib/speech";
 import { Mic, Square, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -26,8 +28,15 @@ export interface VoiceControlsProps {
   onLanguageChange: (code: string) => void;
   /** Called with a recognised transcript to fill and submit the composer. */
   onTranscript: (transcript: string, replyLanguage?: string) => void;
+  /** Sends a recorded voice question without persisting the audio. */
+  onAudio: (
+    audioBase64: string,
+    audioMimeType: "audio/webm" | "audio/mp4",
+    replyLanguage?: string,
+  ) => void;
   /** Latest assistant reply text available for read-aloud. */
   latestReply: string;
+  latestReplyId: string;
 }
 
 const RECOGNITION_ERRORS: Record<string, string> = {
@@ -36,42 +45,135 @@ const RECOGNITION_ERRORS: Record<string, string> = {
     "Microphone access was blocked. Allow it in your browser.",
   "no-speech": "We didn't hear anything. Try speaking again.",
   "audio-capture": "No microphone was found on this device.",
-  network: "Speech recognition needs a connection. Check your network.",
   aborted: "",
 };
+
+function audioCaptureErrorMessage(cause: unknown): string {
+  if (cause instanceof DOMException) {
+    if (cause.name === "NotAllowedError" || cause.name === "SecurityError") {
+      return "Microphone access was blocked. Allow it in your browser.";
+    }
+    if (
+      cause.name === "NotFoundError" ||
+      cause.name === "DevicesNotFoundError"
+    ) {
+      return "No microphone was found on this device.";
+    }
+  }
+  return cause instanceof Error
+    ? cause.message
+    : "Microphone access failed. Please try again.";
+}
 
 export function VoiceControls({
   language,
   onLanguageChange,
   onTranscript,
+  onAudio,
   latestReply,
+  latestReplyId,
 }: VoiceControlsProps) {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [liveMode, setLiveMode] = useState(false);
-  const [recognitionUnavailable, setRecognitionUnavailable] = useState(false);
+  const [recognitionFallback, setRecognitionFallback] = useState(false);
   const [fallbackMode, setFallbackMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const recognizerRef = useRef<Recognizer | null>(null);
+  const audioRecorderRef = useRef<AudioRecording | null>(null);
+  const audioGenerationRef = useRef(0);
+  const usingAudioFallbackRef = useRef(false);
   const finalTranscriptRef = useRef("");
-  const lastSpokenReplyRef = useRef("");
-  const lastFallbackSpokenReplyRef = useRef("");
+  const lastSpokenReplyIdRef = useRef("");
   const liveModeRef = useRef(false);
 
   const recognitionSupported = isSpeechRecognitionSupported();
+  const audioCaptureSupported = isAudioCaptureSupported();
   const synthesisSupported = isSpeechSynthesisSupported();
+  const voiceInputSupported = recognitionSupported || audioCaptureSupported;
   const hasReply = latestReply.trim().length > 0;
 
   const stopListening = useCallback(() => {
+    if (audioRecorderRef.current) {
+      const recorder = audioRecorderRef.current;
+      audioRecorderRef.current = null;
+      setIsListening(false);
+      recorder.stop();
+      return;
+    }
+    if (usingAudioFallbackRef.current) {
+      audioGenerationRef.current += 1;
+      usingAudioFallbackRef.current = false;
+      setIsListening(false);
+      return;
+    }
     recognizerRef.current?.stop();
     recognizerRef.current = null;
     setIsListening(false);
   }, []);
 
+  const cancelListening = useCallback(() => {
+    audioGenerationRef.current += 1;
+    audioRecorderRef.current?.cancel();
+    audioRecorderRef.current = null;
+    usingAudioFallbackRef.current = false;
+    finalTranscriptRef.current = "";
+    recognizerRef.current?.abort();
+    recognizerRef.current = null;
+    setIsListening(false);
+  }, []);
+
+  const startAudioFallback = useCallback(async () => {
+    setError(null);
+    setRecognitionFallback(true);
+    setFallbackMode(true);
+    lastSpokenReplyIdRef.current = latestReplyId;
+    usingAudioFallbackRef.current = true;
+    setIsListening(true);
+    const generation = ++audioGenerationRef.current;
+    try {
+      const option = voiceOption(language);
+      const recorder = await startAudioRecording(
+        (audio) => {
+          if (generation !== audioGenerationRef.current) return;
+          audioRecorderRef.current = null;
+          usingAudioFallbackRef.current = false;
+          setIsListening(false);
+          onAudio(
+            audio.audioBase64,
+            audio.audioMimeType,
+            option.assistantLanguage,
+          );
+        },
+        (message) => {
+          if (generation !== audioGenerationRef.current) return;
+          audioRecorderRef.current = null;
+          usingAudioFallbackRef.current = false;
+          setIsListening(false);
+          setError(message);
+        },
+      );
+      if (generation !== audioGenerationRef.current) {
+        recorder.cancel();
+        return;
+      }
+      audioRecorderRef.current = recorder;
+    } catch (cause) {
+      if (generation !== audioGenerationRef.current) return;
+      usingAudioFallbackRef.current = false;
+      setIsListening(false);
+      setError(audioCaptureErrorMessage(cause));
+    }
+  }, [language, latestReplyId, onAudio]);
+
   const startListening = useCallback(() => {
     setError(null);
     finalTranscriptRef.current = "";
+    if (!recognitionSupported || recognitionFallback) {
+      void startAudioFallback();
+      return;
+    }
     const option = voiceOption(language);
     const recognizer = createRecognizer(option.recognitionCode ?? language, {
       onResult: (transcript, isFinal) => {
@@ -83,13 +185,7 @@ export function VoiceControls({
           message === "service-not-allowed" ||
           message === "language-not-supported"
         ) {
-          liveModeRef.current = false;
-          lastFallbackSpokenReplyRef.current = latestReply;
-          setRecognitionUnavailable(true);
-          setFallbackMode(true);
-          setLiveMode(false);
-          setError(null);
-          setIsListening(false);
+          void startAudioFallback();
           return;
         }
         const friendly = RECOGNITION_ERRORS[message];
@@ -97,6 +193,10 @@ export function VoiceControls({
         setIsListening(false);
       },
       onEnd: () => {
+        if (usingAudioFallbackRef.current) {
+          recognizerRef.current = null;
+          return;
+        }
         setIsListening(false);
         recognizerRef.current = null;
         const transcript = finalTranscriptRef.current.trim();
@@ -109,7 +209,13 @@ export function VoiceControls({
     recognizerRef.current = recognizer;
     setIsListening(true);
     recognizer.start();
-  }, [language, latestReply, onTranscript]);
+  }, [
+    language,
+    onTranscript,
+    recognitionFallback,
+    recognitionSupported,
+    startAudioFallback,
+  ]);
 
   useEffect(() => {
     liveModeRef.current = liveMode;
@@ -117,13 +223,13 @@ export function VoiceControls({
 
   useEffect(() => {
     if (
-      !liveMode ||
+      (!liveMode && !fallbackMode) ||
       !latestReply.trim() ||
-      latestReply === lastSpokenReplyRef.current
+      latestReplyId === lastSpokenReplyIdRef.current
     ) {
       return;
     }
-    lastSpokenReplyRef.current = latestReply;
+    lastSpokenReplyIdRef.current = latestReplyId;
     if (
       speak(
         latestReply,
@@ -132,46 +238,32 @@ export function VoiceControls({
           setIsSpeaking(false);
           if (liveModeRef.current) {
             window.setTimeout(startListening, 250);
+          } else {
+            setFallbackMode(false);
           }
         },
         (message) => {
           setError(message);
           setIsSpeaking(false);
+          if (!liveModeRef.current) setFallbackMode(false);
         },
       )
     ) {
       setIsSpeaking(true);
     }
-  }, [language, latestReply, liveMode, startListening]);
-
-  useEffect(() => {
-    if (
-      !fallbackMode ||
-      !latestReply.trim() ||
-      latestReply === lastFallbackSpokenReplyRef.current
-    ) {
-      return;
-    }
-    lastFallbackSpokenReplyRef.current = latestReply;
-    if (
-      speak(
-        latestReply,
-        language,
-        () => setIsSpeaking(false),
-        (message) => {
-          setError(message);
-          setIsSpeaking(false);
-        },
-      )
-    ) {
-      setIsSpeaking(true);
-    }
-  }, [fallbackMode, language, latestReply]);
+  }, [
+    fallbackMode,
+    language,
+    latestReply,
+    latestReplyId,
+    liveMode,
+    startListening,
+  ]);
 
   const handleLiveModeToggle = useCallback(() => {
     const nextValue = !liveMode;
     if (nextValue) {
-      lastSpokenReplyRef.current = latestReply;
+      lastSpokenReplyIdRef.current = latestReplyId;
       setError(null);
       liveModeRef.current = true;
       startListening();
@@ -179,10 +271,10 @@ export function VoiceControls({
       liveModeRef.current = false;
       stopSpeaking();
       setIsSpeaking(false);
-      stopListening();
+      cancelListening();
     }
     setLiveMode(nextValue);
-  }, [latestReply, liveMode, startListening, stopListening]);
+  }, [cancelListening, latestReplyId, liveMode, startListening]);
 
   const handleSpeakToggle = useCallback(() => {
     if (isListening) {
@@ -211,15 +303,22 @@ export function VoiceControls({
     }
   }, [hasReply, isSpeaking, language, latestReply]);
 
-  // Stop any speech when the component unmounts or the language changes.
+  // Stop active capture and speech when the component unmounts.
   useEffect(() => {
     return () => {
       stopSpeaking();
-      recognizerRef.current?.stop();
+      audioGenerationRef.current += 1;
+      audioRecorderRef.current?.cancel();
+      finalTranscriptRef.current = "";
+      recognizerRef.current?.abort();
     };
   }, []);
 
-  const speakLabel = isListening ? "Listening…" : "Speak";
+  const speakLabel = isListening
+    ? usingAudioFallbackRef.current
+      ? "Listening… Tap to send"
+      : "Listening…"
+    : "Speak";
   const readLabel = isSpeaking ? "Stop reading" : "Read aloud";
 
   return (
@@ -260,11 +359,7 @@ export function VoiceControls({
           data-ocid="assistant.voice.live_mode_toggle"
           aria-pressed={liveMode}
           onClick={handleLiveModeToggle}
-          disabled={
-            !recognitionSupported ||
-            recognitionUnavailable ||
-            !synthesisSupported
-          }
+          disabled={!voiceInputSupported || !synthesisSupported}
           className={[
             "press inline-flex h-9 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60",
             liveMode
@@ -287,7 +382,7 @@ export function VoiceControls({
           type="button"
           data-ocid="assistant.voice.speak_button"
           onClick={handleSpeakToggle}
-          disabled={!recognitionSupported || recognitionUnavailable}
+          disabled={!voiceInputSupported}
           aria-pressed={isListening}
           className={[
             "press inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-sm font-medium text-foreground shadow-subtle transition-smooth hover:bg-muted hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60",
@@ -308,7 +403,7 @@ export function VoiceControls({
           <button
             type="button"
             data-ocid="assistant.voice.stop_button"
-            onClick={stopListening}
+            onClick={recognitionFallback ? cancelListening : stopListening}
             className="press inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-sm font-medium text-foreground shadow-subtle transition-smooth hover:bg-muted hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <Square className="size-3.5" aria-hidden="true" />
@@ -366,7 +461,7 @@ export function VoiceControls({
         </div>
       )}
 
-      {recognitionUnavailable ? (
+      {recognitionFallback ? (
         <output
           data-ocid="assistant.voice.fallback_note"
           aria-live="polite"

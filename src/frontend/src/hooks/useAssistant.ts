@@ -1,3 +1,4 @@
+import type { AssistantAudioInput } from "@/services/aiAssistant";
 import {
   createLocalConversation,
   deleteLocalConversation,
@@ -48,13 +49,19 @@ export interface SendAssistantMessageInput {
   conversationId: Id;
   content: string;
   replyLanguage?: string;
+  audioInput?: AssistantAudioInput;
 }
 
 export function useSendAssistantMessage() {
   const queryClient = useQueryClient();
   return useMutation<AssistantTurn, Error, SendAssistantMessageInput>({
-    mutationFn: ({ conversationId, content, replyLanguage }) =>
-      sendLocalAssistantMessage(conversationId, content, replyLanguage),
+    mutationFn: ({ conversationId, content, replyLanguage, audioInput }) =>
+      sendLocalAssistantMessage(
+        conversationId,
+        content,
+        replyLanguage,
+        audioInput,
+      ),
     onSuccess: (_turn, { conversationId }) => {
       void queryClient.invalidateQueries({
         queryKey: assistantKeys.detail(conversationId),

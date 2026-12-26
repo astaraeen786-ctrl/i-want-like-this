@@ -54,6 +54,11 @@ interface OllamaResponse {
 
 export type AssistantAiMode = "live" | "ollama";
 
+export interface AssistantAudioInput {
+  audioBase64: string;
+  audioMimeType: "audio/webm" | "audio/mp4";
+}
+
 interface AiReply {
   content: string;
   mode: AssistantAiMode;
@@ -82,11 +87,18 @@ async function requestJson(
   settings: AppSettings,
   timeoutMs = 90_000,
   remoteMessages: OllamaMessage[] = messages,
+  audioInput?: AssistantAudioInput,
 ): Promise<AiReply> {
   const requestCloud = async (
     useBuiltInEndpoint: boolean,
     requestMessages: OllamaMessage[] = messages,
+    audio?: AssistantAudioInput,
   ): Promise<string> => {
+    if (audio && !useBuiltInEndpoint) {
+      throw new Error(
+        "Recorded voice questions require Automatic AI with Pearly's built-in cloud service.",
+      );
+    }
     if (!useBuiltInEndpoint && !settings.cloudApiKey.trim()) {
       throw new Error(CLOUD_AI_UNAVAILABLE_MESSAGE);
     }
@@ -118,7 +130,15 @@ async function requestJson(
       };
       let body: string;
       if (useBuiltInEndpoint) {
-        body = JSON.stringify({ messages: requestMessages });
+        body = JSON.stringify({
+          messages: requestMessages,
+          ...(audio
+            ? {
+                audioBase64: audio.audioBase64,
+                audioMimeType: audio.audioMimeType,
+              }
+            : {}),
+        });
       } else if (settings.cloudProvider === "gemini") {
         headers["x-goog-api-key"] = settings.cloudApiKey;
         body = JSON.stringify({
@@ -238,6 +258,15 @@ async function requestJson(
   };
 
   if (settings.aiProvider === "auto") {
+    if (audioInput) {
+      if (!isOnline()) {
+        throw new Error("Voice replies need an internet connection.");
+      }
+      return {
+        content: await requestCloud(true, remoteMessages, audioInput),
+        mode: "live",
+      };
+    }
     if (isOnline()) {
       try {
         return {
@@ -316,6 +345,7 @@ export async function askAssistantWithMode(
   invoices: InvoiceSummary[] = [],
   replyLanguage?: string,
   memory?: AssistantMemory,
+  audioInput?: AssistantAudioInput,
 ): Promise<{ reply: string; mode: AssistantAiMode }> {
   const endpoint = configuredAiEndpoint(settings);
   const canShareVaultContext =
@@ -392,6 +422,7 @@ export async function askAssistantWithMode(
     settings,
     timeoutMs,
     remoteMessages,
+    audioInput,
   );
   try {
     return { reply: parseResponse(result.content), mode: result.mode };

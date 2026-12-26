@@ -6,7 +6,6 @@ interface Env {
     ): Promise<unknown>;
   };
   GEMINI_API_KEY?: string;
-  GEMINI_MODEL?: string;
 }
 
 interface PagesFunctionContext {
@@ -19,9 +18,16 @@ interface ChatMessage {
   content: string;
 }
 
-const MAX_REQUEST_BYTES = 1_048_576;
+interface AudioInput {
+  mimeType: "audio/webm" | "audio/mp4";
+  data: string;
+}
+
+const MAX_REQUEST_BYTES = 9_000_000;
 const MAX_MESSAGES = 64;
 const MAX_MESSAGE_LENGTH = 262_144;
+const MAX_AUDIO_BASE64_LENGTH = 6_000_000;
+const WORKERS_AI_TIMEOUT_MS = 4_500;
 const GEMINI_MODEL_FALLBACKS = [
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
@@ -29,6 +35,10 @@ const GEMINI_MODEL_FALLBACKS = [
   "gemini-2.5-pro",
 ] as const;
 const RETRYABLE_GEMINI_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
+const WORKERS_AI_MODELS = [
+  "@cf/meta/llama-3.1-8b-instruct-fast",
+  "@cf/meta/llama-3.2-3b-instruct",
+] as const;
 
 async function readLimitedBody(
   request: Request,
@@ -106,6 +116,27 @@ function getWorkersAiReply(result: unknown): string | null {
   return null;
 }
 
+async function runWorkersAiWithTimeout(
+  ai: NonNullable<Env["AI"]>,
+  model: string,
+  messages: ChatMessage[],
+): Promise<unknown> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      ai.run(model, { messages }),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error("Workers AI timed out.")),
+          WORKERS_AI_TIMEOUT_MS,
+        );
+      }),
+    ]);
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout);
+  }
+}
+
 async function getUpstreamError(response: Response): Promise<string> {
   const body = await response.text();
   try {
@@ -157,18 +188,37 @@ export async function onRequest({
   if (!messages) {
     return jsonResponse({ error: "The chat messages are invalid." }, 400);
   }
+  let audio: AudioInput | undefined;
+  if (payload !== null && typeof payload === "object") {
+    const candidate = payload as Record<string, unknown>;
+    const hasAudio =
+      "audioBase64" in candidate || "audioMimeType" in candidate;
+    if (hasAudio) {
+      const audioBase64 = candidate.audioBase64;
+      const audioMimeType = candidate.audioMimeType;
+      if (
+        typeof audioBase64 !== "string" ||
+        audioBase64.length === 0 ||
+        audioBase64.length > MAX_AUDIO_BASE64_LENGTH ||
+        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
+          audioBase64,
+        ) ||
+        (audioMimeType !== "audio/webm" && audioMimeType !== "audio/mp4")
+      ) {
+        return jsonResponse({ error: "The voice recording is invalid." }, 400);
+      }
+      audio = { data: audioBase64, mimeType: audioMimeType };
+    }
+  }
 
   if (!messages.some((message) => message.role === "user")) {
     return jsonResponse({ error: "The chat needs a user message." }, 400);
   }
   const apiKey = env.GEMINI_API_KEY?.trim();
-  if (env.AI) {
-    for (const model of [
-      "@cf/meta/llama-3.2-3b-instruct",
-      "@cf/meta/llama-3.1-8b-instruct",
-    ]) {
+  if (env.AI && !audio) {
+    for (const model of WORKERS_AI_MODELS) {
       try {
-        const aiResult = await env.AI.run(model, { messages });
+        const aiResult = await runWorkersAiWithTimeout(env.AI, model, messages);
         const reply = getWorkersAiReply(aiResult);
         if (reply) return jsonResponse({ reply });
       } catch {
@@ -177,6 +227,12 @@ export async function onRequest({
     }
   }
   if (!apiKey) {
+    if (audio) {
+      return jsonResponse(
+        { error: "Voice chat needs a Gemini API key to receive recordings." },
+        503,
+      );
+    }
     return jsonResponse(
       {
         error: env.AI
@@ -184,13 +240,6 @@ export async function onRequest({
           : "Built-in Cloud AI is not configured.",
       },
       env.AI ? 502 : 503,
-    );
-  }
-  const model = env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
-  if (!/^[a-zA-Z0-9._-]+$/.test(model)) {
-    return jsonResponse(
-      { error: "The configured Cloud AI model is invalid." },
-      500,
     );
   }
 
@@ -202,8 +251,18 @@ export async function onRequest({
     .filter((message) => message.role !== "system")
     .map((message) => ({
       role: message.role === "assistant" ? "model" : "user",
-      parts: [{ text: message.content }],
+      parts: [{ text: message.content }] as Array<
+        { text: string } | { inlineData: { mimeType: string; data: string } }
+      >,
     }));
+  if (audio) {
+    const lastUserMessage = contents.findLast(
+      (message) => message.role === "user",
+    );
+    lastUserMessage?.parts.push({
+      inlineData: { mimeType: audio.mimeType, data: audio.data },
+    });
+  }
   const useBearerAuth = apiKey.startsWith("AQ.");
   const requestModel = (model: string, useBearer: boolean) =>
     fetch(
@@ -238,23 +297,18 @@ export async function onRequest({
     }
     return response;
   };
-  const models = [
-    model,
-    ...GEMINI_MODEL_FALLBACKS.filter((fallback) => fallback !== model),
-  ];
-  let response: Response;
-  try {
-    response = await requestModelWithAuthFallback(models[0]);
-    for (const fallback of models.slice(1)) {
-      if (
-        response.ok ||
-        !RETRYABLE_GEMINI_STATUSES.has(response.status)
-      ) {
-        break;
-      }
-      response = await requestModelWithAuthFallback(fallback);
+  let response: Response | undefined;
+  for (const model of GEMINI_MODEL_FALLBACKS) {
+    try {
+      response = await requestModelWithAuthFallback(model);
+    } catch {
+      continue;
     }
-  } catch {
+    if (response.ok || !RETRYABLE_GEMINI_STATUSES.has(response.status)) {
+      break;
+    }
+  }
+  if (!response) {
     return jsonResponse(
       { error: "Built-in Cloud AI could not be reached." },
       502,
