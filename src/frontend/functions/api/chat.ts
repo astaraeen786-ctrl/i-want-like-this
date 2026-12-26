@@ -1,9 +1,6 @@
 interface Env {
   AI?: {
-    run(
-      model: string,
-      input: { messages: ChatMessage[] },
-    ): Promise<unknown>;
+    run(model: string, input: { messages: ChatMessage[] }): Promise<unknown>;
   };
   GEMINI_API_KEY?: string;
 }
@@ -29,13 +26,11 @@ const MAX_MESSAGE_LENGTH = 262_144;
 const MAX_AUDIO_BASE64_LENGTH = 6_000_000;
 const WORKERS_AI_TIMEOUT_MS = 4_500;
 const GEMINI_MODEL_FALLBACKS = [
-  "gemini-2.5-flash-lite",
   "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash-lite",
   "gemini-flash-latest",
 ] as const;
-const RETRYABLE_GEMINI_STATUSES = new Set([
-  404, 429, 500, 502, 503, 504, 524,
-]);
 const WORKERS_AI_MODELS = [
   "@cf/meta/llama-3.1-8b-instruct-fast",
   "@cf/meta/llama-3.2-3b-instruct",
@@ -138,8 +133,7 @@ async function runWorkersAiWithTimeout(
   }
 }
 
-async function getUpstreamError(response: Response): Promise<string> {
-  const body = await response.text();
+function getUpstreamError(response: Response, body: string): string {
   try {
     const parsed: unknown = JSON.parse(body);
     if (
@@ -159,193 +153,222 @@ async function getUpstreamError(response: Response): Promise<string> {
   return body || response.statusText || "No error message provided.";
 }
 
-export async function onRequest({
-  request,
-  env,
-}: PagesFunctionContext): Promise<Response> {
-  if (request.method !== "POST") {
-    return jsonResponse({ error: "Use POST for chat requests." }, 405);
-  }
-  const declaredLength = Number(request.headers.get("content-length") ?? 0);
-  if (declaredLength > MAX_REQUEST_BYTES) {
-    return jsonResponse({ error: "The chat request is too large." }, 413);
-  }
-  let body: { tooLarge: boolean; text: string };
+export async function onRequest(
+  context: PagesFunctionContext,
+): Promise<Response> {
   try {
-    body = await readLimitedBody(request);
-  } catch {
-    return jsonResponse({ error: "Could not read the chat request." }, 400);
-  }
-  if (body.tooLarge) {
-    return jsonResponse({ error: "The chat request is too large." }, 413);
-  }
-  let payload: unknown;
-  try {
-    payload = JSON.parse(body.text);
-  } catch {
-    return jsonResponse({ error: "The chat request must be valid JSON." }, 400);
-  }
-  const messages = validateMessages(payload);
-  if (!messages) {
-    return jsonResponse({ error: "The chat messages are invalid." }, 400);
-  }
-  let audio: AudioInput | undefined;
-  if (payload !== null && typeof payload === "object") {
-    const candidate = payload as Record<string, unknown>;
-    const hasAudio =
-      "audioBase64" in candidate || "audioMimeType" in candidate;
-    if (hasAudio) {
-      const audioBase64 = candidate.audioBase64;
-      const audioMimeType = candidate.audioMimeType;
-      if (
-        typeof audioBase64 !== "string" ||
-        audioBase64.length === 0 ||
-        audioBase64.length > MAX_AUDIO_BASE64_LENGTH ||
-        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-          audioBase64,
-        ) ||
-        (audioMimeType !== "audio/webm" && audioMimeType !== "audio/mp4")
-      ) {
-        return jsonResponse({ error: "The voice recording is invalid." }, 400);
-      }
-      audio = { data: audioBase64, mimeType: audioMimeType };
+    const { request, env } = context;
+    if (request.method !== "POST") {
+      return jsonResponse({ error: "Use POST for chat requests." }, 405);
     }
-  }
-
-  if (!messages.some((message) => message.role === "user")) {
-    return jsonResponse({ error: "The chat needs a user message." }, 400);
-  }
-  const apiKey = env.GEMINI_API_KEY?.trim();
-  if (env.AI && !audio) {
-    for (const model of WORKERS_AI_MODELS) {
-      try {
-        const aiResult = await runWorkersAiWithTimeout(env.AI, model, messages);
-        const reply = getWorkersAiReply(aiResult);
-        if (reply) return jsonResponse({ reply });
-      } catch {
-        // Try the next Workers AI model or Gemini.
-      }
+    const declaredLength = Number(request.headers.get("content-length") ?? 0);
+    if (declaredLength > MAX_REQUEST_BYTES) {
+      return jsonResponse({ error: "The chat request is too large." }, 413);
     }
-  }
-  if (!apiKey) {
-    if (audio) {
+    let body: { tooLarge: boolean; text: string };
+    try {
+      body = await readLimitedBody(request);
+    } catch {
+      return jsonResponse({ error: "Could not read the chat request." }, 400);
+    }
+    if (body.tooLarge) {
+      return jsonResponse({ error: "The chat request is too large." }, 413);
+    }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(body.text);
+    } catch {
       return jsonResponse(
-        { error: "Voice chat needs a Gemini API key to receive recordings." },
-        503,
+        { error: "The chat request must be valid JSON." },
+        400,
       );
     }
-    return jsonResponse(
-      {
-        error: env.AI
-          ? "Cloudflare Workers AI could not respond and Gemini fallback is not configured."
-          : "Built-in Cloud AI is not configured.",
-      },
-      env.AI ? 502 : 503,
-    );
-  }
+    const messages = validateMessages(payload);
+    if (!messages) {
+      return jsonResponse({ error: "The chat messages are invalid." }, 400);
+    }
+    let audio: AudioInput | undefined;
+    if (payload !== null && typeof payload === "object") {
+      const candidate = payload as Record<string, unknown>;
+      const hasAudio =
+        "audioBase64" in candidate || "audioMimeType" in candidate;
+      if (hasAudio) {
+        const audioBase64 = candidate.audioBase64;
+        const audioMimeType = candidate.audioMimeType;
+        if (
+          typeof audioBase64 !== "string" ||
+          audioBase64.length === 0 ||
+          audioBase64.length > MAX_AUDIO_BASE64_LENGTH ||
+          !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
+            audioBase64,
+          ) ||
+          (audioMimeType !== "audio/webm" && audioMimeType !== "audio/mp4")
+        ) {
+          return jsonResponse(
+            { error: "The voice recording is invalid." },
+            400,
+          );
+        }
+        audio = { data: audioBase64, mimeType: audioMimeType };
+      }
+    }
 
-  const systemText = messages
-    .filter((message) => message.role === "system")
-    .map((message) => message.content)
-    .join("\n");
-  const contents = messages
-    .filter((message) => message.role !== "system")
-    .map((message) => ({
-      role: message.role === "assistant" ? "model" : "user",
-      parts: [{ text: message.content }] as Array<
-        { text: string } | { inlineData: { mimeType: string; data: string } }
-      >,
-    }));
-  if (audio) {
-    const lastUserMessage = contents.findLast(
-      (message) => message.role === "user",
-    );
-    lastUserMessage?.parts.push({
-      inlineData: { mimeType: audio.mimeType, data: audio.data },
-    });
-  }
-  const useBearerAuth = apiKey.startsWith("AQ.");
-  const requestModel = (model: string, useBearer: boolean) =>
-    fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(useBearer
-            ? { Authorization: `Bearer ${apiKey}` }
-            : { "x-goog-api-key": apiKey }),
+    if (!messages.some((message) => message.role === "user")) {
+      return jsonResponse({ error: "The chat needs a user message." }, 400);
+    }
+    const apiKey = env.GEMINI_API_KEY?.trim();
+    if (env.AI && !audio) {
+      for (const model of WORKERS_AI_MODELS) {
+        try {
+          const aiResult = await runWorkersAiWithTimeout(
+            env.AI,
+            model,
+            messages,
+          );
+          const reply = getWorkersAiReply(aiResult);
+          if (reply) return jsonResponse({ reply });
+        } catch {
+          // Try the next Workers AI model or Gemini.
+        }
+      }
+    }
+    if (!apiKey) {
+      if (audio) {
+        return jsonResponse(
+          { error: "Voice chat needs a Gemini API key to receive recordings." },
+          503,
+        );
+      }
+      return jsonResponse(
+        {
+          error: env.AI
+            ? "Cloudflare Workers AI could not respond and Gemini fallback is not configured."
+            : "Built-in Cloud AI is not configured.",
         },
-        signal: AbortSignal.timeout(6_500),
-        body: JSON.stringify({
-          ...(systemText
-            ? { systemInstruction: { parts: [{ text: systemText }] } }
-            : {}),
-          contents,
-          generationConfig: {
-            responseMimeType: "application/json",
-            thinkingConfig: { thinkingBudget: 0 },
-            temperature: 0.7,
-            maxOutputTokens: 512,
+        env.AI ? 502 : 503,
+      );
+    }
+
+    const systemText = messages
+      .filter((message) => message.role === "system")
+      .map((message) => message.content)
+      .join("\n");
+    const contents = messages
+      .filter((message) => message.role !== "system")
+      .map((message) => ({
+        role: message.role === "assistant" ? "model" : "user",
+        parts: [{ text: message.content }] as Array<
+          { text: string } | { inlineData: { mimeType: string; data: string } }
+        >,
+      }));
+    if (audio) {
+      const lastUserMessage = contents.findLast(
+        (message) => message.role === "user",
+      );
+      lastUserMessage?.parts.push({
+        inlineData: { mimeType: audio.mimeType, data: audio.data },
+      });
+    }
+    const useBearerAuth = apiKey.startsWith("AQ.");
+    const requestModel = async (
+      model: string,
+      useBearer: boolean,
+    ): Promise<{ response: Response; body: string }> => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 12_000);
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(useBearer
+                ? { Authorization: `Bearer ${apiKey}` }
+                : { "x-goog-api-key": apiKey }),
+            },
+            signal: controller.signal,
+            body: JSON.stringify({
+              ...(systemText
+                ? { systemInstruction: { parts: [{ text: systemText }] } }
+                : {}),
+              contents,
+              generationConfig: {
+                temperature: 0.7,
+                maxOutputTokens: 512,
+              },
+            }),
           },
-        }),
-      },
-    );
-  const requestModelWithAuthFallback = async (
-    modelName: string,
-  ): Promise<Response> => {
-    let response = await requestModel(modelName, useBearerAuth);
-    if (
-      useBearerAuth &&
-      !response.ok &&
-      [400, 401, 403].includes(response.status)
-    ) {
-      response = await requestModel(modelName, false);
+        );
+        return { response, body: await response.text() };
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+    const requestModelWithAuthFallback = async (
+      modelName: string,
+    ): Promise<{ response: Response; body: string }> => {
+      let result = await requestModel(modelName, useBearerAuth);
+      if (
+        useBearerAuth &&
+        !result.response.ok &&
+        [400, 401, 403].includes(result.response.status)
+      ) {
+        result = await requestModel(modelName, false);
+      }
+      return result;
+    };
+    let lastResponse: Response | undefined;
+    let lastResponseBody = "";
+    let lastError: unknown;
+    for (const model of GEMINI_MODEL_FALLBACKS) {
+      try {
+        const result = await requestModelWithAuthFallback(model);
+        lastResponse = result.response;
+        lastResponseBody = result.body;
+        if (!result.response.ok) continue;
+        let parsed: {
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+          }>;
+        };
+        try {
+          parsed = JSON.parse(result.body) as typeof parsed;
+        } catch {
+          return jsonResponse(
+            { error: "Built-in Cloud AI returned an invalid response." },
+            502,
+          );
+        }
+        const reply = parsed.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!reply) {
+          return jsonResponse(
+            { error: "Built-in Cloud AI returned an empty reply." },
+            502,
+          );
+        }
+        return jsonResponse({ reply });
+      } catch (error) {
+        lastError = error;
+        lastResponse = undefined;
+        lastResponseBody = "";
+        continue;
+      }
     }
-    return response;
-  };
-  let response: Response | undefined;
-  for (const model of GEMINI_MODEL_FALLBACKS) {
-    try {
-      response = await requestModelWithAuthFallback(model);
-    } catch {
-      continue;
+    if (!lastResponse) {
+      throw lastError ?? new Error("Built-in Cloud AI could not be reached.");
     }
-    if (response.ok || !RETRYABLE_GEMINI_STATUSES.has(response.status)) {
-      break;
+    if (!lastResponse.ok) {
+      const upstreamError = getUpstreamError(lastResponse, lastResponseBody);
+      return jsonResponse(
+        {
+          error: `Google AI returned HTTP ${lastResponse.status}: ${upstreamError}`,
+        },
+        502,
+      );
     }
+    return jsonResponse({ error: "Built-in Cloud AI could not respond." }, 502);
+  } catch (err) {
+    return jsonResponse({ error: String(err) }, 502);
   }
-  if (!response) {
-    return jsonResponse(
-      { error: "Built-in Cloud AI could not be reached." },
-      502,
-    );
-  }
-  if (!response.ok) {
-    const upstreamError = await getUpstreamError(response);
-    return jsonResponse({
-      error: `Google AI returned HTTP ${response.status}: ${upstreamError}`,
-    }, 502);
-  }
-  let result: {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  try {
-    result = (await response.json()) as typeof result;
-  } catch {
-    return jsonResponse(
-      { error: "Built-in Cloud AI returned an invalid response." },
-      502,
-    );
-  }
-  const reply = result.candidates?.[0]?.content?.parts
-    ?.map((part) => part.text ?? "")
-    .join("");
-  if (!reply) {
-    return jsonResponse(
-      { error: "Built-in Cloud AI returned an empty reply." },
-      502,
-    );
-  }
-  return jsonResponse({ reply });
 }
