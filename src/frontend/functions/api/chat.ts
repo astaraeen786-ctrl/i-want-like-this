@@ -21,6 +21,12 @@ interface AudioInput {
   data: string;
 }
 
+interface UpstreamFailure {
+  status: number;
+  body: string;
+  contentType: string;
+}
+
 const MAX_REQUEST_BYTES = 9_000_000;
 const MAX_MESSAGES = 64;
 const MAX_MESSAGE_LENGTH = 262_144;
@@ -38,6 +44,7 @@ const WORKERS_AI_MODELS = [
 ] as const;
 const OPENROUTER_MODELS = [
   "openrouter/free",
+  "google/gemma-3-27b-it:free",
   "meta-llama/llama-3.3-70b-instruct:free",
 ] as const;
 
@@ -70,6 +77,13 @@ function jsonResponse(body: object, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8" },
+  });
+}
+
+function upstreamFailureResponse(failure: UpstreamFailure): Response {
+  return new Response(failure.body, {
+    status: failure.status,
+    headers: { "Content-Type": failure.contentType },
   });
 }
 
@@ -222,6 +236,7 @@ export async function onRequest(
       return jsonResponse({ error: "The chat needs a user message." }, 400);
     }
     const openRouterApiKey = env.OPENROUTER_API_KEY?.trim();
+    let openRouterFailure: UpstreamFailure | undefined;
     if (openRouterApiKey && !audio) {
       for (const model of OPENROUTER_MODELS) {
         try {
@@ -231,7 +246,9 @@ export async function onRequest(
               method: "POST",
               headers: {
                 Authorization: `Bearer ${openRouterApiKey}`,
+                "HTTP-Referer": "https://pearly-4ew.pages.dev",
                 "Content-Type": "application/json",
+                "X-Title": "Pearly",
               },
               body: JSON.stringify({
                 model,
@@ -242,19 +259,48 @@ export async function onRequest(
               signal: AbortSignal.timeout(12_000),
             },
           );
-          if (!response.ok) continue;
+          const responseBody = await response.text();
+          if (!response.ok) {
+            openRouterFailure = {
+              status: response.status,
+              body: responseBody,
+              contentType:
+                response.headers.get("content-type") ??
+                "application/json; charset=utf-8",
+            };
+            continue;
+          }
           const result: {
             choices?: Array<{ message?: { content?: string } }>;
-          } = await response.json();
+          } = JSON.parse(responseBody) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
           const reply = result.choices?.[0]?.message?.content?.trim();
           if (reply) return jsonResponse({ reply });
-        } catch {
+          openRouterFailure = {
+            status: 502,
+            body: JSON.stringify({
+              error: "OpenRouter returned an empty reply.",
+            }),
+            contentType: "application/json; charset=utf-8",
+          };
+        } catch (error) {
+          if (!openRouterFailure) {
+            openRouterFailure = {
+              status: 502,
+              body: JSON.stringify({ error: String(error) }),
+              contentType: "application/json; charset=utf-8",
+            };
+          }
           // Try the next OpenRouter model or the configured fallback provider.
         }
       }
     }
     const apiKey = env.GEMINI_API_KEY?.trim();
-    if (env.AI && !audio) {
+    if (openRouterApiKey && !audio && openRouterFailure && !apiKey) {
+      return upstreamFailureResponse(openRouterFailure);
+    }
+    if (env.AI && !audio && !openRouterApiKey) {
       for (const model of WORKERS_AI_MODELS) {
         try {
           const aiResult = await runWorkersAiWithTimeout(
@@ -270,6 +316,9 @@ export async function onRequest(
       }
     }
     if (!apiKey) {
+      if (openRouterFailure) {
+        return upstreamFailureResponse(openRouterFailure);
+      }
       if (audio) {
         return jsonResponse(
           { error: "Voice chat needs a Gemini API key to receive recordings." },
@@ -312,7 +361,7 @@ export async function onRequest(
       useBearer: boolean,
     ): Promise<{ response: Response; body: string }> => {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 12_000);
+      const timeout = setTimeout(() => controller.abort(), 4_000);
       try {
         const response = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -386,6 +435,15 @@ export async function onRequest(
         }
         return jsonResponse({ reply });
       } catch (error) {
+        if (
+          openRouterFailure &&
+          error !== null &&
+          typeof error === "object" &&
+          "name" in error &&
+          error.name === "AbortError"
+        ) {
+          return upstreamFailureResponse(openRouterFailure);
+        }
         lastError = error;
         lastResponse = undefined;
         lastResponseBody = "";
