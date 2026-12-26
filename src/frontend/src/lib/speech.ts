@@ -322,6 +322,7 @@ export function isSpeechSynthesisSupported(): boolean {
 
 function cleanForSpeech(text: string): string {
   return text
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/^\s{0,3}#{1,6}\s*/gm, "")

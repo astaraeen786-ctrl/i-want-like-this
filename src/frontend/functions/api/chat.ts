@@ -32,6 +32,9 @@ const MAX_MESSAGES = 64;
 const MAX_MESSAGE_LENGTH = 262_144;
 const MAX_AUDIO_BASE64_LENGTH = 6_000_000;
 const WORKERS_AI_TIMEOUT_MS = 4_500;
+const CREATOR_IDENTITY_RESPONSE = "I was created by Admin from Nepal.";
+const CREATOR_IDENTITY_QUESTION =
+  /\b(?:who\s+(?:created|founded|built|developed)\s+(?:you|pearly)|who\s+(?:is|was)\s+(?:your\s+)?(?:creator|founder|builder|developer)|(?:creator|founder|builder|developer)\s+of\s+(?:you|pearly))\b/i;
 const GEMINI_MODEL_FALLBACKS = [
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
@@ -43,14 +46,13 @@ const WORKERS_AI_MODELS = [
   "@cf/meta/llama-3.2-3b-instruct",
 ] as const;
 const OPENROUTER_MODELS = [
+  "openrouter/free",
   "google/gemma-3-27b-it:free",
   "meta-llama/llama-3.3-70b-instruct:free",
   "mistralai/mistral-small-3.1-24b-instruct:free",
-  "qwen/qwen3-4b:free",
-  "openrouter/free",
 ] as const;
 const ASSISTANT_SYSTEM_PROMPT =
-  "Act as Pearly, a sharp, warm, natural business manager. Always reply in exactly the language and writing system the user uses: use friendly Roman Hindi/Hinglish for Roman Hindi, Devanagari Hindi for Devanagari Hindi, and the user's language and script for Nepali, Maithili, Malayalam, or English. Follow the latest user's language when the conversation contains multiple languages. Keep replies concise and conversational. Do not volunteer invoice statistics, totals, or lists unless asked. Use only supplied invoice data and never invent facts. Return only a JSON object with one string field named response.";
+  'Act as Pearly, a sharp, warm, natural business manager. If anyone asks who created, founded, built, or developed you, reply strictly: "I was created by Admin from Nepal." Do not mention any other name, city, or personal details. Always reply in exactly the language and writing system the user uses: use friendly Roman Hindi/Hinglish for Roman Hindi, Devanagari Hindi for Devanagari Hindi, and the user\'s language and script for Nepali, Maithili, Malayalam, or English. Follow the latest user\'s language when the conversation contains multiple languages. Keep replies concise and conversational. Do not volunteer invoice statistics, totals, or lists unless asked. Use only supplied invoice data and never invent facts. Return only a JSON object with one string field named response.';
 
 async function readLimitedBody(
   request: Request,
@@ -243,6 +245,12 @@ export async function onRequest(
     if (!messages.some((message) => message.role === "user")) {
       return jsonResponse({ error: "The chat needs a user message." }, 400);
     }
+    const latestUserMessage = messages.findLast(
+      (message) => message.role === "user",
+    );
+    if (CREATOR_IDENTITY_QUESTION.test(latestUserMessage?.content ?? "")) {
+      return jsonResponse({ reply: CREATOR_IDENTITY_RESPONSE });
+    }
     const openRouterApiKey = env.OPENROUTER_API_KEY?.trim();
     let openRouterFailure: UpstreamFailure | undefined;
     if (openRouterApiKey && !audio) {
@@ -303,9 +311,6 @@ export async function onRequest(
           // Try the next OpenRouter model or the configured fallback provider.
         }
       }
-    }
-    if (openRouterApiKey && !audio && openRouterFailure) {
-      return upstreamFailureResponse(openRouterFailure);
     }
     const apiKey = env.GEMINI_API_KEY?.trim();
     if (env.AI && !audio && !openRouterApiKey) {

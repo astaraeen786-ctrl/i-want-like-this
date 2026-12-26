@@ -11,14 +11,9 @@ import {
   useDeleteConversation,
   useSendAssistantMessage,
 } from "@/hooks/useAssistant";
-import { useAppSettings } from "@/hooks/useSettings";
 import { buildInvoicesCsv, downloadCsv } from "@/lib/csv-export";
 import { formatCents } from "@/lib/money";
 import { speak, stopSpeaking } from "@/lib/speech";
-import {
-  CLOUD_AI_CONSENT_MESSAGE,
-  OLLAMA_UNAVAILABLE_MESSAGE,
-} from "@/services/aiAssistant";
 import type { AssistantAudioInput } from "@/services/aiAssistant";
 import {
   listLocalInvoices,
@@ -26,7 +21,6 @@ import {
 } from "@/services/localInvoices";
 import { shareFile, shareText } from "@/services/nativeShare";
 import type { Id, InvoiceSummary } from "@/types";
-import { Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type SessionLanguage =
@@ -67,7 +61,6 @@ function languageForVoiceCode(code: string): SessionLanguage {
 }
 
 export default function AssistantPage() {
-  const settingsQuery = useAppSettings();
   const conversationsQuery = useConversations();
   const [activeId, setActiveId] = useState<Id | undefined>(undefined);
   const conversationQuery = useConversation(activeId);
@@ -83,6 +76,8 @@ export default function AssistantPage() {
     SessionLanguage | undefined
   >();
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [autoSpeakReplyId, setAutoSpeakReplyId] = useState("");
   const [isOnline, setIsOnline] = useState(
     () => typeof navigator === "undefined" || navigator.onLine,
   );
@@ -101,7 +96,7 @@ export default function AssistantPage() {
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      setAssistantSource("cloud");
+      setAssistantSource(null);
     };
     const handleOffline = () => {
       setIsOnline(false);
@@ -168,6 +163,7 @@ export default function AssistantPage() {
           replyLanguage: languageForReply,
           audioInput,
         });
+        setAutoSpeakReplyId(turn.assistantMessage.id.toString());
         if (turn.assistantSource) setAssistantSource(turn.assistantSource);
       } catch (error) {
         setErrorMessage(
@@ -347,29 +343,21 @@ export default function AssistantPage() {
   );
 
   const isPending = sendMessage.isPending || createConversation.isPending;
-  const settings = settingsQuery.data;
-  const source = !isOnline ? "offline" : (assistantSource ?? "cloud");
-  const modeLabel =
-    source === "cloud"
+  const modeLabel = !isOnline
+    ? "Offline Vault Mode"
+    : assistantSource === "cloud"
       ? "Live Cloud AI"
-      : source === "ollama"
+      : assistantSource === "ollama"
         ? "Local Ollama"
-        : "Offline Vault Mode";
+        : assistantSource === "offline"
+          ? "Local Vault Agent"
+          : "Checking AI…";
   const statusClassName =
-    source === "cloud"
+    assistantSource === "cloud" && isOnline
       ? "border-success/30 bg-success/10 text-success"
-      : source === "ollama"
+      : assistantSource === "ollama" && isOnline
         ? "border-primary/20 bg-primary/5 text-primary"
         : "border-muted-foreground/25 bg-muted/60 text-muted-foreground";
-  const showSettingsLink =
-    !(settings?.aiProvider === "auto" && assistantSource === "cloud") &&
-    (latestReply === CLOUD_AI_CONSENT_MESSAGE ||
-      errorMessage === CLOUD_AI_CONSENT_MESSAGE ||
-      errorMessage === OLLAMA_UNAVAILABLE_MESSAGE ||
-      (assistantSource === "offline" && isOnline) ||
-      (settings?.aiProvider === "cloud" &&
-        settings.cloudApiKey.trim() &&
-        !settings.allowRemoteInvoiceProcessing));
 
   return (
     <PageContainer>
@@ -425,24 +413,6 @@ export default function AssistantPage() {
               onRetry={handleRetry}
             />
             <div className="mt-3 shrink-0 space-y-3">
-              {showSettingsLink && (
-                <Button
-                  asChild
-                  variant="outline"
-                  data-ocid="assistant.settings_link"
-                  className="w-fit rounded-full"
-                >
-                  <Link to="/settings">
-                    {settingsQuery.data?.aiProvider === "cloud" &&
-                    settingsQuery.data.cloudApiKey.trim() &&
-                    !settingsQuery.data.allowRemoteInvoiceProcessing
-                      ? "Enable remote invoice processing in Settings to use cloud AI"
-                      : settingsQuery.data?.aiProvider === "ollama"
-                        ? "Review local AI settings"
-                        : "Review AI settings"}
-                  </Link>
-                </Button>
-              )}
               <div className="flex flex-wrap gap-x-2 gap-y-2">
                 <Button
                   type="button"
@@ -492,6 +462,10 @@ export default function AssistantPage() {
                   onAudio={handleAudio}
                   latestReply={latestReply}
                   latestReplyId={latestReplyId}
+                  autoSpeakReplyId={autoSpeakReplyId}
+                  isPending={isPending}
+                  autoSpeak={autoSpeak}
+                  onAutoSpeakChange={setAutoSpeak}
                 />
               }
             />

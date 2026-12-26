@@ -86,6 +86,13 @@ export function askLocalVaultAgent(
   const savedName = memory?.preferredName.trim().replace(/[.。]+$/u, "");
   const preferredName =
     savedName && !/^admin$/iu.test(savedName) ? savedName.split(/\s+/)[0] : "";
+  if (
+    /\b(?:who\s+(?:created|founded|built|developed)\s+(?:you|pearly)|who\s+(?:is|was)\s+(?:your\s+)?(?:creator|founder|builder|developer)|(?:creator|founder|builder|developer)\s+of\s+(?:you|pearly))\b/i.test(
+      question,
+    )
+  ) {
+    return "I was created by Admin from Nepal.";
+  }
   const lower = question.toLocaleLowerCase();
   const ledger = buildLedger(invoices);
   const paidCount = invoices.filter(

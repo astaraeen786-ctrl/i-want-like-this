@@ -1,4 +1,11 @@
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -37,6 +44,10 @@ export interface VoiceControlsProps {
   /** Latest assistant reply text available for read-aloud. */
   latestReply: string;
   latestReplyId: string;
+  autoSpeakReplyId: string;
+  isPending: boolean;
+  autoSpeak: boolean;
+  onAutoSpeakChange: (enabled: boolean) => void;
 }
 
 const RECOGNITION_ERRORS: Record<string, string> = {
@@ -72,6 +83,10 @@ export function VoiceControls({
   onAudio,
   latestReply,
   latestReplyId,
+  autoSpeakReplyId,
+  isPending,
+  autoSpeak,
+  onAutoSpeakChange,
 }: VoiceControlsProps) {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
@@ -85,8 +100,9 @@ export function VoiceControls({
   const audioGenerationRef = useRef(0);
   const usingAudioFallbackRef = useRef(false);
   const finalTranscriptRef = useRef("");
-  const lastSpokenReplyIdRef = useRef("");
+  const lastSpokenReplyIdRef = useRef(latestReplyId);
   const liveModeRef = useRef(false);
+  const startListeningRef = useRef<() => void>(() => undefined);
 
   const recognitionSupported = isSpeechRecognitionSupported();
   const audioCaptureSupported = isAudioCaptureSupported();
@@ -203,6 +219,10 @@ export function VoiceControls({
         finalTranscriptRef.current = "";
         if (transcript) {
           onTranscript(transcript, option.assistantLanguage);
+        } else if (liveModeRef.current) {
+          window.setTimeout(() => {
+            if (liveModeRef.current) startListeningRef.current();
+          }, 250);
         }
       },
     });
@@ -218,18 +238,32 @@ export function VoiceControls({
   ]);
 
   useEffect(() => {
+    startListeningRef.current = startListening;
+  }, [startListening]);
+
+  useEffect(() => {
     liveModeRef.current = liveMode;
   }, [liveMode]);
 
   useEffect(() => {
     if (
-      (!liveMode && !fallbackMode) ||
       !latestReply.trim() ||
+      latestReplyId !== autoSpeakReplyId ||
       latestReplyId === lastSpokenReplyIdRef.current
     ) {
       return;
     }
     lastSpokenReplyIdRef.current = latestReplyId;
+    if (!autoSpeak) {
+      if (liveModeRef.current) {
+        window.setTimeout(() => {
+          if (liveModeRef.current) startListeningRef.current();
+        }, 250);
+      } else {
+        setFallbackMode(false);
+      }
+      return;
+    }
     if (
       speak(
         latestReply,
@@ -237,7 +271,9 @@ export function VoiceControls({
         () => {
           setIsSpeaking(false);
           if (liveModeRef.current) {
-            window.setTimeout(startListening, 250);
+            window.setTimeout(() => {
+              if (liveModeRef.current) startListeningRef.current();
+            }, 250);
           } else {
             setFallbackMode(false);
           }
@@ -245,36 +281,41 @@ export function VoiceControls({
         (message) => {
           setError(message);
           setIsSpeaking(false);
-          if (!liveModeRef.current) setFallbackMode(false);
         },
       )
     ) {
       setIsSpeaking(true);
+    } else if (liveModeRef.current || fallbackMode) {
+      window.setTimeout(() => {
+        if (liveModeRef.current) startListeningRef.current();
+      }, 250);
     }
   }, [
+    autoSpeak,
+    autoSpeakReplyId,
     fallbackMode,
     language,
     latestReply,
     latestReplyId,
-    liveMode,
-    startListening,
   ]);
 
-  const handleLiveModeToggle = useCallback(() => {
-    const nextValue = !liveMode;
-    if (nextValue) {
-      lastSpokenReplyIdRef.current = latestReplyId;
-      setError(null);
-      liveModeRef.current = true;
-      startListening();
-    } else {
-      liveModeRef.current = false;
-      stopSpeaking();
-      setIsSpeaking(false);
-      cancelListening();
-    }
-    setLiveMode(nextValue);
-  }, [cancelListening, latestReplyId, liveMode, startListening]);
+  const handleLiveModeChange = useCallback(
+    (nextValue: boolean) => {
+      if (nextValue) {
+        lastSpokenReplyIdRef.current = latestReplyId;
+        setError(null);
+        liveModeRef.current = true;
+        startListening();
+      } else {
+        liveModeRef.current = false;
+        stopSpeaking();
+        setIsSpeaking(false);
+        cancelListening();
+      }
+      setLiveMode(nextValue);
+    },
+    [cancelListening, latestReplyId, startListening],
+  );
 
   const handleSpeakToggle = useCallback(() => {
     if (isListening) {
@@ -283,6 +324,20 @@ export function VoiceControls({
     }
     startListening();
   }, [isListening, startListening, stopListening]);
+
+  const handleAutoSpeakToggle = useCallback(() => {
+    const enabled = !autoSpeak;
+    if (!enabled && isSpeaking) {
+      stopSpeaking();
+      setIsSpeaking(false);
+      if (liveModeRef.current) {
+        window.setTimeout(() => {
+          if (liveModeRef.current) startListeningRef.current();
+        }, 250);
+      }
+    }
+    onAutoSpeakChange(enabled);
+  }, [autoSpeak, isSpeaking, onAutoSpeakChange]);
 
   const handleReadAloud = useCallback(() => {
     if (isSpeaking) {
@@ -320,173 +375,232 @@ export function VoiceControls({
       : "Listening…"
     : "Speak";
   const readLabel = isSpeaking ? "Stop reading" : "Read aloud";
+  const voiceStage = isSpeaking
+    ? "speaking"
+    : isPending
+      ? "thinking"
+      : isListening
+        ? "listening"
+        : "idle";
 
   return (
-    <div data-ocid="assistant.voice_controls" className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-2">
-          <label
-            htmlFor="assistant-voice-language"
-            className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
-          >
-            Voice language
-          </label>
-          <Select value={language} onValueChange={onLanguageChange}>
-            <SelectTrigger
-              id="assistant-voice-language"
-              data-ocid="assistant.voice.language_select"
-              aria-label="Voice language"
-              className="glass-rim h-9 rounded-xl border border-input bg-card/60 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    <Dialog open={liveMode} onOpenChange={(open) => handleLiveModeChange(open)}>
+      <div data-ocid="assistant.voice_controls" className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="assistant-voice-language"
+              className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="rounded-xl">
-              {VOICE_LANGUAGES.map((option) => (
-                <SelectItem
-                  key={option.code}
-                  value={option.code}
-                  data-ocid={`assistant.voice.language_option.${option.code}`}
-                >
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+              Voice language
+            </label>
+            <Select value={language} onValueChange={onLanguageChange}>
+              <SelectTrigger
+                id="assistant-voice-language"
+                data-ocid="assistant.voice.language_select"
+                aria-label="Voice language"
+                className="glass-rim h-9 rounded-xl border border-input bg-card/60 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="rounded-xl">
+                {VOICE_LANGUAGES.map((option) => (
+                  <SelectItem
+                    key={option.code}
+                    value={option.code}
+                    data-ocid={`assistant.voice.language_option.${option.code}`}
+                  >
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-        <button
-          type="button"
-          data-ocid="assistant.voice.live_mode_toggle"
-          aria-pressed={liveMode}
-          onClick={handleLiveModeToggle}
-          disabled={!voiceInputSupported || !synthesisSupported}
-          className={[
-            "press inline-flex h-9 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60",
-            liveMode
-              ? "border-primary/40 bg-primary/10 text-primary"
-              : "border-border bg-card text-foreground hover:bg-muted",
-          ].join(" ")}
-        >
-          <span
-            aria-hidden="true"
-            className={`size-2 rounded-full ${liveMode ? "bg-primary listening-pulse" : "bg-muted-foreground"}`}
-          />
-          <span
-            aria-hidden="true"
-            className={`voice-orb size-5 ${liveMode ? "voice-orb-active" : ""}`}
-          />
-          {liveMode ? "Voice active" : "Open voice orb"}
-        </button>
-
-        <button
-          type="button"
-          data-ocid="assistant.voice.speak_button"
-          onClick={handleSpeakToggle}
-          disabled={!voiceInputSupported}
-          aria-pressed={isListening}
-          className={[
-            "press inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-sm font-medium text-foreground shadow-subtle transition-smooth hover:bg-muted hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60",
-            isListening ? "listening-pulse border-primary/40 text-primary" : "",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-        >
-          {isListening ? (
-            <Square className="size-4" aria-hidden="true" />
-          ) : (
-            <Mic className="size-4" aria-hidden="true" />
-          )}
-          {speakLabel}
-        </button>
-
-        {isListening && (
           <button
             type="button"
-            data-ocid="assistant.voice.stop_button"
-            onClick={recognitionFallback ? cancelListening : stopListening}
-            className="press inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-sm font-medium text-foreground shadow-subtle transition-smooth hover:bg-muted hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            data-ocid="assistant.voice.live_mode_toggle"
+            aria-pressed={liveMode}
+            onClick={() => handleLiveModeChange(!liveMode)}
+            disabled={!voiceInputSupported || !synthesisSupported}
+            className={[
+              "press inline-flex h-9 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60",
+              liveMode
+                ? "border-primary/40 bg-primary/10 text-primary"
+                : "border-border bg-card text-foreground hover:bg-muted",
+            ].join(" ")}
           >
-            <Square className="size-3.5" aria-hidden="true" />
-            Stop
+            <span
+              aria-hidden="true"
+              className={`size-2 rounded-full ${liveMode ? "bg-primary listening-pulse" : "bg-muted-foreground"}`}
+            />
+            <span
+              aria-hidden="true"
+              className={`voice-orb size-5 ${liveMode ? "voice-orb-active" : ""}`}
+            />
+            {liveMode ? "Voice active" : "Open voice orb"}
           </button>
-        )}
 
-        <button
-          type="button"
-          data-ocid="assistant.voice.read_aloud_button"
-          onClick={handleReadAloud}
-          disabled={!hasReply || !synthesisSupported}
-          aria-pressed={isSpeaking}
-          className="press inline-flex h-9 items-center gap-1.5 rounded-full px-2 text-xs font-medium text-muted-foreground transition-smooth hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isSpeaking ? (
-            <VolumeX className="size-4" aria-hidden="true" />
-          ) : (
+          <button
+            type="button"
+            data-ocid="assistant.voice.auto_speak_toggle"
+            aria-pressed={autoSpeak}
+            onClick={handleAutoSpeakToggle}
+            disabled={!synthesisSupported}
+            className={[
+              "press inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60",
+              autoSpeak
+                ? "border-primary/40 bg-primary/10 text-primary"
+                : "border-border bg-card text-foreground hover:bg-muted",
+            ].join(" ")}
+          >
             <Volume2 className="size-4" aria-hidden="true" />
-          )}
-          {readLabel}
-        </button>
-      </div>
+            Auto-Speak {autoSpeak ? "On" : "Off"}
+          </button>
 
-      {liveMode && (
-        <div
-          data-ocid="assistant.voice.live_panel"
-          className="glass-strong flex items-center gap-4 rounded-2xl p-4"
-          aria-live="polite"
-        >
-          <span
+          <button
+            type="button"
+            data-ocid="assistant.voice.speak_button"
+            onClick={handleSpeakToggle}
+            disabled={!voiceInputSupported}
+            aria-pressed={isListening}
+            className={[
+              "press inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-sm font-medium text-foreground shadow-subtle transition-smooth hover:bg-muted hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60",
+              isListening
+                ? "listening-pulse border-primary/40 text-primary"
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          >
+            {isListening ? (
+              <Square className="size-4" aria-hidden="true" />
+            ) : (
+              <Mic className="size-4" aria-hidden="true" />
+            )}
+            {speakLabel}
+          </button>
+
+          {isListening && (
+            <button
+              type="button"
+              data-ocid="assistant.voice.stop_button"
+              onClick={recognitionFallback ? cancelListening : stopListening}
+              className="press inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-sm font-medium text-foreground shadow-subtle transition-smooth hover:bg-muted hover:shadow-lift focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              <Square className="size-3.5" aria-hidden="true" />
+              Stop
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-ocid="assistant.voice.read_aloud_button"
+            onClick={handleReadAloud}
+            disabled={!hasReply || !synthesisSupported}
+            aria-pressed={isSpeaking}
+            className="press inline-flex h-9 items-center gap-1.5 rounded-full px-2 text-xs font-medium text-muted-foreground transition-smooth hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isSpeaking ? (
+              <VolumeX className="size-4" aria-hidden="true" />
+            ) : (
+              <Volume2 className="size-4" aria-hidden="true" />
+            )}
+            {readLabel}
+          </button>
+        </div>
+
+        {recognitionFallback ? (
+          <output
+            data-ocid="assistant.voice.fallback_note"
+            aria-live="polite"
+            className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-primary"
+          >
+            {speechRecognitionFallbackNote}
+          </output>
+        ) : !recognitionSupported || !synthesisSupported ? (
+          <p
+            data-ocid="assistant.voice.unsupported_note"
+            className="text-xs text-muted-foreground"
+          >
+            {speechSupportNote}
+          </p>
+        ) : null}
+
+        {error && (
+          <p
+            data-ocid="assistant.voice.error_state"
+            role="alert"
+            className="text-xs text-destructive"
+          >
+            {error}
+          </p>
+        )}
+      </div>
+      <DialogContent
+        data-ocid="assistant.voice.live_panel"
+        className="glass-strong max-w-md rounded-bubble border-border p-6"
+        aria-live="polite"
+      >
+        <DialogHeader className="items-center text-center">
+          <DialogTitle>Voice assistant</DialogTitle>
+          <DialogDescription>
+            Speak naturally. Pearly will reply aloud and listen again.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col items-center gap-5 py-5">
+          <div
             aria-hidden="true"
-            className={`voice-orb size-12 shrink-0 ${isListening ? "voice-orb-active" : ""}`}
-          />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-foreground">
-              {isListening
+            data-stage={voiceStage}
+            className={`voice-orb voice-orb-${voiceStage} size-28`}
+          >
+            <span className="voice-orb-ring voice-orb-ring-one" />
+            <span className="voice-orb-ring voice-orb-ring-two" />
+            <span className="voice-orb-ring voice-orb-ring-three" />
+            <span className="voice-orb-equalizer">
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+          </div>
+          <div className="text-center">
+            <p className="text-base font-medium text-foreground">
+              {voiceStage === "listening"
                 ? "Listening…"
-                : isSpeaking
-                  ? "Speaking…"
-                  : "Voice is ready"}
+                : voiceStage === "thinking"
+                  ? "Thinking…"
+                  : voiceStage === "speaking"
+                    ? "Speaking…"
+                    : "Voice is ready"}
             </p>
-            <p className="text-xs text-muted-foreground">
-              Tap stop to interrupt and close voice mode.
+            <p className="mt-1 text-xs text-muted-foreground">
+              {autoSpeak
+                ? "Auto-Speak is on. Tap End Voice whenever you're done."
+                : "Auto-Speak is off. Tap End Voice whenever you're done."}
             </p>
           </div>
+          {isListening && usingAudioFallbackRef.current && (
+            <button
+              type="button"
+              data-ocid="assistant.voice.send_recording_button"
+              onClick={stopListening}
+              className="press rounded-full border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition-smooth hover:bg-muted"
+            >
+              Send recording
+            </button>
+          )}
           <button
             type="button"
             data-ocid="assistant.voice.interrupt_button"
-            onClick={handleLiveModeToggle}
-            className="press rounded-full border border-border bg-card px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted"
+            onClick={() => handleLiveModeChange(false)}
+            className="press rounded-full bg-primary-gradient px-5 py-2 text-sm font-medium text-primary-foreground shadow-subtle transition-smooth hover:shadow-lift"
           >
-            Stop
+            End Voice
           </button>
         </div>
-      )}
-
-      {recognitionFallback ? (
-        <output
-          data-ocid="assistant.voice.fallback_note"
-          aria-live="polite"
-          className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-primary"
-        >
-          {speechRecognitionFallbackNote}
-        </output>
-      ) : !recognitionSupported || !synthesisSupported ? (
-        <p
-          data-ocid="assistant.voice.unsupported_note"
-          className="text-xs text-muted-foreground"
-        >
-          {speechSupportNote}
-        </p>
-      ) : null}
-
-      {error && (
-        <p
-          data-ocid="assistant.voice.error_state"
-          role="alert"
-          className="text-xs text-destructive"
-        >
-          {error}
-        </p>
-      )}
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

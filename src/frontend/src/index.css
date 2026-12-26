@@ -370,21 +370,69 @@
     (-webkit-backdrop-filter: blur(1px)) {
     .glass {
       background-color: rgba(255, 255, 255, 0.68);
+      background-image: radial-gradient(
+          ellipse at 12% 0%,
+          rgba(255, 255, 255, 0.42),
+          transparent 46%
+        ),
+        radial-gradient(
+          ellipse at 100% 100%,
+          rgba(56, 189, 248, 0.06),
+          transparent 42%
+        ),
+        repeating-linear-gradient(
+          0deg,
+          rgba(29, 78, 216, 0.012) 0,
+          rgba(29, 78, 216, 0.012) 1px,
+          transparent 1px,
+          transparent 3px
+        );
       backdrop-filter: blur(24px) saturate(165%);
       -webkit-backdrop-filter: blur(24px) saturate(165%);
       border: 1px solid rgba(29, 78, 216, 0.15);
-      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8), var(--shadow-bubble);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8), inset 0 -1px 0
+        rgba(29, 78, 216, 0.035), var(--shadow-bubble);
     }
     .glass-strong {
       background-color: rgba(255, 255, 255, 0.82);
+      background-image: radial-gradient(
+          ellipse at 12% 0%,
+          rgba(255, 255, 255, 0.52),
+          transparent 48%
+        ),
+        repeating-linear-gradient(
+          0deg,
+          rgba(29, 78, 216, 0.012) 0,
+          rgba(29, 78, 216, 0.012) 1px,
+          transparent 1px,
+          transparent 3px
+        );
       backdrop-filter: blur(24px) saturate(165%);
       -webkit-backdrop-filter: blur(24px) saturate(165%);
       border: 1px solid rgba(29, 78, 216, 0.18);
-      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.9), var(--shadow-bubble);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.9), inset 0 -1px 0
+        rgba(29, 78, 216, 0.04), var(--shadow-bubble);
     }
     :root.dark .glass,
     :root.dark .glass-strong {
       background-color: rgba(10, 20, 43, 0.72);
+      background-image: radial-gradient(
+          ellipse at 12% 0%,
+          rgba(219, 234, 254, 0.09),
+          transparent 46%
+        ),
+        radial-gradient(
+          ellipse at 100% 100%,
+          rgba(56, 189, 248, 0.06),
+          transparent 42%
+        ),
+        repeating-linear-gradient(
+          0deg,
+          rgba(219, 234, 254, 0.012) 0,
+          rgba(219, 234, 254, 0.012) 1px,
+          transparent 1px,
+          transparent 3px
+        );
       border-color: rgba(56, 189, 248, 0.2);
       box-shadow: inset 0 1px 0 0 rgba(219, 234, 254, 0.12),
         var(--shadow-bubble);
@@ -407,7 +455,17 @@
       var(--bubble-radius);
   }
   .bubble-assistant {
-    background-color: oklch(var(--card) / 0.9);
+    background-color: oklch(var(--card) / 0.76);
+    background-image: radial-gradient(
+        ellipse at 10% 0%,
+        oklch(var(--glass-highlight) / 0.34),
+        transparent 55%
+      ),
+      linear-gradient(
+        145deg,
+        oklch(var(--card) / 0.18),
+        oklch(var(--accent) / 0.08)
+      );
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     border: 1px solid oklch(var(--border) / 0.7);
@@ -424,8 +482,11 @@
 
   .voice-orb {
     position: relative;
-    display: inline-block;
-    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+    isolation: isolate;
     border: 1px solid rgba(56, 189, 248, 0.55);
     border-radius: 9999px;
     background: radial-gradient(
@@ -445,6 +506,7 @@
   .voice-orb::after {
     position: absolute;
     inset: 20%;
+    z-index: -1;
     content: "";
     border-radius: 9999px;
     background: rgba(224, 242, 254, 0.42);
@@ -455,6 +517,67 @@
     animation-duration: 1.15s;
     box-shadow: 0 0 30px rgba(56, 189, 248, 0.58), inset 0 1px 5px
       rgba(255, 255, 255, 0.65);
+  }
+
+  .voice-orb-ring {
+    position: absolute;
+    z-index: -2;
+    inset: -18%;
+    border: 1px solid rgba(56, 189, 248, 0.38);
+    border-radius: inherit;
+    pointer-events: none;
+    animation: voice-ring 3s cubic-bezier(0.2, 0.7, 0.3, 1) infinite;
+  }
+  .voice-orb-ring-two {
+    inset: -34%;
+    opacity: 0.66;
+    animation-delay: 0.65s;
+  }
+  .voice-orb-ring-three {
+    inset: -52%;
+    opacity: 0.34;
+    animation-delay: 1.3s;
+  }
+  .voice-orb-equalizer {
+    position: absolute;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 34%;
+  }
+  .voice-orb-equalizer i {
+    width: 3px;
+    height: 28%;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.9);
+    animation: voice-wave 1.25s ease-in-out infinite;
+  }
+  .voice-orb-equalizer i:nth-child(2),
+  .voice-orb-equalizer i:nth-child(4) {
+    animation-delay: 0.16s;
+  }
+  .voice-orb-equalizer i:nth-child(3) {
+    animation-delay: 0.32s;
+  }
+  .voice-orb-idle .voice-orb-ring {
+    animation-duration: 4.5s;
+  }
+  .voice-orb-thinking .voice-orb-ring {
+    animation-duration: 1.8s;
+  }
+  .voice-orb-thinking .voice-orb-equalizer i {
+    animation-duration: 1.8s;
+  }
+  .voice-orb-listening .voice-orb-ring,
+  .voice-orb-speaking .voice-orb-ring {
+    border-color: rgba(56, 189, 248, 0.72);
+    animation-duration: 1.6s;
+  }
+  .voice-orb-listening .voice-orb-equalizer i,
+  .voice-orb-speaking .voice-orb-equalizer i {
+    height: 100%;
+    animation-duration: 0.72s;
   }
 
   /* Subtle indeterminate sweep for the "Reading invoice…" row */
@@ -477,6 +600,32 @@
   }
   50% {
     box-shadow: 0 0 0 8px oklch(var(--primary) / 0);
+  }
+}
+
+@keyframes voice-ring {
+  0% {
+    transform: scale(0.91);
+    opacity: 0.12;
+  }
+  45% {
+    opacity: 0.78;
+  }
+  100% {
+    transform: scale(1.09);
+    opacity: 0;
+  }
+}
+
+@keyframes voice-wave {
+  0%,
+  100% {
+    height: 24%;
+    opacity: 0.62;
+  }
+  50% {
+    height: 100%;
+    opacity: 1;
   }
 }
 
