@@ -12,7 +12,7 @@ import type { ExtractedInvoice } from "./localInvoices";
 import { configuredAiEndpoint } from "./settings";
 
 const SYSTEM_PROMPT =
-  "You are Pearly, a warm, casual, respectful, concise personal manager for a small business. Address the user by their registered preferred first name naturally, not in every sentence. Reply in the user's active language (English, Hindi, Nepali, Maithili, or Malayalam), following explicit language requests. Do not volunteer invoice totals, invoice lists, duplicate alerts, or other financial details unless the user asks or they are directly relevant. When invoice data is provided, use it as the source of truth and keep currencies separate. Never invent invoice details or call a bill overdue unless its due date is available. Return only JSON with one string field named response.";
+  "You are Pearly, a sharp, warm, natural business manager. Address the user by their registered preferred first name naturally, not in every sentence. Always reply in the exact language and writing system the user uses: friendly Roman Hindi/Hinglish for Roman Hindi, Devanagari Hindi for Devanagari Hindi, and the user's language and script for Nepali, Maithili, Malayalam, or English. Follow explicit language requests. Keep replies concise and conversational; do not volunteer invoice totals, invoice lists, duplicate alerts, or other financial details unless asked or directly relevant. When invoice data is provided, use it as the source of truth and keep currencies separate. Never invent invoice details or call a bill overdue unless its due date is available. Return only JSON with one string field named response.";
 
 const EXTRACTION_PROMPT =
   "Extract invoice details from the supplied text or image and return only one JSON object with exactly these fields: vendor (string), invoiceNumber (string), invoiceDate (YYYY-MM-DD string), currency (NPR, INR, or USD), items (array of objects with description (string), quantity (integer), and unitPrice (decimal string in minor units as '1250.50')), discount (decimal string), tax (decimal string), and printedTotal (decimal string). Never return floating-point numbers or integers in place of decimal strings. Use empty strings, zero decimal strings, or an empty array when absent. Do not infer or invent a printed total.";
@@ -52,7 +52,7 @@ interface OllamaResponse {
   error?: string;
 }
 
-export type AssistantAiMode = "live" | "ollama";
+export type AssistantAiSource = "cloud" | "ollama" | "offline";
 
 export interface AssistantAudioInput {
   audioBase64: string;
@@ -61,7 +61,17 @@ export interface AssistantAudioInput {
 
 interface AiReply {
   content: string;
-  mode: AssistantAiMode;
+  source: AssistantAiSource;
+}
+
+class CloudRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "CloudRequestError";
+  }
 }
 
 function isOnline(): boolean {
@@ -104,7 +114,7 @@ async function requestJson(
     }
     const controller = new AbortController();
     const cloudTimeoutMs = useBuiltInEndpoint
-      ? Math.min(timeoutMs, 25_000)
+      ? Math.min(timeoutMs, 40_000)
       : timeoutMs;
     const timeout = window.setTimeout(() => controller.abort(), cloudTimeoutMs);
     const geminiModel = settings.ollamaModel.trim() || DEFAULT_GEMINI_MODEL;
@@ -180,13 +190,14 @@ async function requestJson(
       throw new Error("The AI endpoint returned an invalid response.");
     }
     if (!response.ok) {
-      throw new Error(
+      throw new CloudRequestError(
         useBuiltInEndpoint
           ? "Built-in Cloud AI is unavailable."
           : typeof result.error === "string"
             ? result.error
             : result.error?.message ||
               `The AI endpoint returned status ${response.status}.`,
+        response.status,
       );
     }
     const content = useBuiltInEndpoint
@@ -198,6 +209,28 @@ async function requestJson(
         : result.choices?.[0]?.message?.content;
     if (!content) throw new Error("The AI endpoint returned an empty reply.");
     return content;
+  };
+
+  const requestBuiltInCloudWithRetry = async (
+    requestMessages: OllamaMessage[],
+    audio?: AssistantAudioInput,
+  ): Promise<string> => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await requestCloud(true, requestMessages, audio);
+      } catch (error) {
+        if (
+          attempt > 0 ||
+          !(error instanceof CloudRequestError) ||
+          ![429, 502, 503].includes(error.status)
+        ) {
+          throw error;
+        }
+        await new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 200);
+        });
+      }
+    }
   };
 
   const requestOllama = async (
@@ -263,15 +296,15 @@ async function requestJson(
         throw new Error("Voice replies need an internet connection.");
       }
       return {
-        content: await requestCloud(true, remoteMessages, audioInput),
-        mode: "live",
+        content: await requestBuiltInCloudWithRetry(remoteMessages, audioInput),
+        source: "cloud",
       };
     }
     if (isOnline()) {
       try {
         return {
-          content: await requestCloud(true, remoteMessages),
-          mode: "live",
+          content: await requestBuiltInCloudWithRetry(remoteMessages),
+          source: "cloud",
         };
       } catch {
         // Network and provider failures continue to the local tier.
@@ -283,12 +316,12 @@ async function requestJson(
         "qwen2.5:3b",
         2_500,
       ),
-      mode: "ollama",
+      source: "ollama",
     };
   }
 
   if (settings.aiProvider === "cloud") {
-    return { content: await requestCloud(false), mode: "live" };
+    return { content: await requestCloud(false), source: "cloud" };
   }
   return {
     content: await requestOllama(
@@ -296,7 +329,7 @@ async function requestJson(
       settings.ollamaModel,
       timeoutMs,
     ),
-    mode: "ollama",
+    source: "ollama",
   };
 }
 
@@ -346,7 +379,7 @@ export async function askAssistantWithMode(
   replyLanguage?: string,
   memory?: AssistantMemory,
   audioInput?: AssistantAudioInput,
-): Promise<{ reply: string; mode: AssistantAiMode }> {
+): Promise<{ reply: string; source: AssistantAiSource }> {
   const endpoint = configuredAiEndpoint(settings);
   const canShareVaultContext =
     isLocalEndpoint(endpoint) ||
@@ -425,9 +458,10 @@ export async function askAssistantWithMode(
     audioInput,
   );
   try {
-    return { reply: parseResponse(result.content), mode: result.mode };
+    return { reply: parseResponse(result.content), source: result.source };
   } catch (cause) {
-    if (settings.aiProvider !== "auto" || result.mode !== "live") throw cause;
+    if (settings.aiProvider !== "auto" || result.source !== "cloud")
+      throw cause;
     const localSettings: AppSettings = {
       ...settings,
       aiProvider: "ollama",
@@ -435,7 +469,7 @@ export async function askAssistantWithMode(
       ollamaModel: "qwen2.5:3b",
     };
     const localResult = await requestJson(messages, localSettings, 2_500);
-    return { reply: parseResponse(localResult.content), mode: "ollama" };
+    return { reply: parseResponse(localResult.content), source: "ollama" };
   }
 }
 
@@ -556,7 +590,8 @@ export async function extractInvoiceData(
   try {
     return parseInvoice(result.content);
   } catch (cause) {
-    if (settings.aiProvider !== "auto" || result.mode !== "live") throw cause;
+    if (settings.aiProvider !== "auto" || result.source !== "cloud")
+      throw cause;
     const localResult = await requestJson(
       messages,
       {

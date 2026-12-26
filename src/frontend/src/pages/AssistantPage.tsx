@@ -86,8 +86,8 @@ export default function AssistantPage() {
   const [isOnline, setIsOnline] = useState(
     () => typeof navigator === "undefined" || navigator.onLine,
   );
-  const [assistantMode, setAssistantMode] = useState<
-    "live" | "ollama" | "vault" | null
+  const [assistantSource, setAssistantSource] = useState<
+    "cloud" | "ollama" | "offline" | null
   >(null);
   const lastSentRef = useRef<{
     content: string;
@@ -101,11 +101,11 @@ export default function AssistantPage() {
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      setAssistantMode(null);
+      setAssistantSource("cloud");
     };
     const handleOffline = () => {
       setIsOnline(false);
-      setAssistantMode("vault");
+      setAssistantSource("offline");
     };
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
@@ -168,7 +168,7 @@ export default function AssistantPage() {
           replyLanguage: languageForReply,
           audioInput,
         });
-        setAssistantMode(turn.assistantMode ?? null);
+        if (turn.assistantSource) setAssistantSource(turn.assistantSource);
       } catch (error) {
         setErrorMessage(
           error instanceof Error
@@ -348,32 +348,25 @@ export default function AssistantPage() {
 
   const isPending = sendMessage.isPending || createConversation.isPending;
   const settings = settingsQuery.data;
-  const mode = !isOnline
-    ? "vault"
-    : (assistantMode ??
-      (settings?.aiProvider === "auto"
-        ? null
-        : settings?.aiProvider === "cloud"
-          ? settings.cloudApiKey.trim() && settings.allowRemoteInvoiceProcessing
-            ? "live"
-            : "vault"
-          : settings?.aiProvider === "ollama"
-            ? "ollama"
-            : null));
+  const source = !isOnline ? "offline" : (assistantSource ?? "cloud");
   const modeLabel =
-    mode === "live"
+    source === "cloud"
       ? "Live Cloud AI"
-      : mode === "ollama"
+      : source === "ollama"
         ? "Local Ollama"
-        : mode === "vault"
-          ? "Offline Vault Mode"
-          : "Cloud AI ready";
+        : "Offline Vault Mode";
+  const statusClassName =
+    source === "cloud"
+      ? "border-success/30 bg-success/10 text-success"
+      : source === "ollama"
+        ? "border-primary/20 bg-primary/5 text-primary"
+        : "border-muted-foreground/25 bg-muted/60 text-muted-foreground";
   const showSettingsLink =
-    !(settings?.aiProvider === "auto" && assistantMode === "live") &&
+    !(settings?.aiProvider === "auto" && assistantSource === "cloud") &&
     (latestReply === CLOUD_AI_CONSENT_MESSAGE ||
       errorMessage === CLOUD_AI_CONSENT_MESSAGE ||
       errorMessage === OLLAMA_UNAVAILABLE_MESSAGE ||
-      (assistantMode === "vault" && isOnline) ||
+      (assistantSource === "offline" && isOnline) ||
       (settings?.aiProvider === "cloud" &&
         settings.cloudApiKey.trim() &&
         !settings.allowRemoteInvoiceProcessing));
@@ -389,7 +382,7 @@ export default function AssistantPage() {
             <output
               data-ocid="assistant.ai_status"
               aria-live="polite"
-              className="rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-medium text-primary"
+              className={`rounded-full border px-3 py-1 text-xs font-medium ${statusClassName}`}
             >
               {modeLabel}
             </output>

@@ -109,7 +109,9 @@ export interface Conversation {
   updatedAt: Timestamp;
 }
 
-export type ConversationSummary = Conversation;
+export interface ConversationSummary extends Conversation {
+  userMessageCount: number;
+}
 
 export interface ConversationWithMessages {
   conversation: Conversation;
@@ -119,7 +121,7 @@ export interface ConversationWithMessages {
 export interface AssistantTurn {
   userMessage: Message;
   assistantMessage: Message;
-  assistantMode?: "live" | "ollama" | "vault";
+  assistantSource?: "cloud" | "ollama" | "offline";
 }
 
 export interface ContactProfile {

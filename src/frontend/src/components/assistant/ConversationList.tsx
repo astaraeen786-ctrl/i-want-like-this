@@ -22,6 +22,11 @@ export function ConversationList({
   onNewChat,
   onDelete,
 }: ConversationListProps) {
+  const visibleConversations = conversations.filter(
+    (conversation) =>
+      conversation.userMessageCount > 0 || conversation.id === activeId,
+  );
+
   return (
     <aside
       data-ocid="assistant.conversation_list"
@@ -55,7 +60,7 @@ export function ConversationList({
             />
           ))}
         </div>
-      ) : conversations.length === 0 ? (
+      ) : visibleConversations.length === 0 ? (
         <p
           data-ocid="assistant.conversation_list.empty_state"
           className="px-2 py-3 text-xs text-muted-foreground"
@@ -64,7 +69,7 @@ export function ConversationList({
         </p>
       ) : (
         <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-          {conversations.map((conversation, index) => {
+          {visibleConversations.map((conversation, index) => {
             const active = conversation.id === activeId;
             return (
               <li

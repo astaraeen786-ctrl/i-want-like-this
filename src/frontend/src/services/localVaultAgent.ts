@@ -2,16 +2,28 @@ import { formatCents } from "@/lib/money";
 import type { AssistantMemory, InvoiceSummary } from "@/types";
 import { LEDGER_CURRENCIES, buildLedger } from "./ledger";
 
-type AgentLanguage = "English" | "Hindi" | "Nepali" | "Maithili" | "Malayalam";
+type AgentLanguage =
+  | "English"
+  | "Hindi"
+  | "HindiRoman"
+  | "Nepali"
+  | "NepaliRoman"
+  | "Maithili"
+  | "MaithiliRoman"
+  | "Malayalam";
 
 const LANGUAGE_HINTS: Record<AgentLanguage, RegExp> = {
   English:
     /\b(the|what|how|much|many|total|paid|pending|unpaid|invoice|review|due)\b/i,
-  Hindi:
-    /[\u0900-\u097f].*(कितना|कितने|कुल|भुगतान|बाकी|बिल|चालान|भेज)|^(नमस्ते|बताइए|बताओ)/,
-  Nepali:
-    /[\u0900-\u097f].*(कति|जम्मा|भुक्तानी|बाँकी|बिल|चालान|तिर्न)|^(नमस्कार|कृपया)/,
-  Maithili: /[\u0900-\u097f].*(अहाँ|कतेक|कुल|बाकी|भेल|अछि|भुगतान)/,
+  Hindi: /कितना|कितने|कुल|भुगतान|बाकी|बिल|चालान|भेज|नमस्ते|बताइए|बताओ|कैसे|हैं/,
+  Nepali: /तपाईं|तपाईँ|कति|जम्मा|भुक्तानी|बाँकी|चालान|तिर्न|नमस्कार|कृपया|कस्तो|भयो|छैन/,
+  HindiRoman:
+    /\b(?:kiya haal|kya haal|kaise ho|kaisi ho|kaisa hai|kaisi hai|aap kaise|kya kar|batao|theek ho|madad chahiye|namaste|shukriya)\b/i,
+  NepaliRoman:
+    /\b(?:kasto cha|k cha|tapai|sanchai|garnu|garna huncha|chhu|chhan)\b/i,
+  MaithiliRoman:
+    /\b(?:ahan|ahã|ki haal achhi|hamar|tohar|karait chhi|ham bhal achhi)\b/i,
+  Maithili: /अहाँ|कतेक|बाकी|भेल|अछि|छी|भुगतान/,
   Malayalam: /[\u0d00-\u0d7f]/,
 };
 
@@ -19,6 +31,29 @@ function responseLanguage(
   content: string,
   requestedLanguage?: string,
 ): AgentLanguage {
+  if (/\b(?:hindi\s+me|say\s+in\s+hindi)\b/i.test(content)) return "Hindi";
+  if (/\b(?:nepali\s+ma|say\s+in\s+nepali)\b/i.test(content)) return "Nepali";
+  if (/\b(?:maithili\s+me|say\s+in\s+maithili)\b/i.test(content)) {
+    return "Maithili";
+  }
+  if (/\b(?:malayalam\s+me|say\s+in\s+malayalam)\b/i.test(content)) {
+    return "Malayalam";
+  }
+  if (LANGUAGE_HINTS.Malayalam.test(content)) return "Malayalam";
+  if (LANGUAGE_HINTS.Maithili.test(content)) return "Maithili";
+  if (LANGUAGE_HINTS.MaithiliRoman.test(content)) return "MaithiliRoman";
+  if (LANGUAGE_HINTS.Nepali.test(content)) return "Nepali";
+  if (LANGUAGE_HINTS.NepaliRoman.test(content)) return "NepaliRoman";
+  if (LANGUAGE_HINTS.Hindi.test(content)) return "Hindi";
+  if (LANGUAGE_HINTS.HindiRoman.test(content)) return "HindiRoman";
+  if (/[\u0900-\u097f]/.test(content)) return "Hindi";
+  if (
+    /\b(?:the|what|how|much|many|total|paid|pending|unpaid|invoice|review|due)\b/i.test(
+      content,
+    )
+  ) {
+    return "English";
+  }
   if (
     requestedLanguage === "English" ||
     requestedLanguage === "Hindi" ||
@@ -28,16 +63,6 @@ function responseLanguage(
   ) {
     return requestedLanguage;
   }
-  if (/\b(?:hindi\s+me|say\s+in\s+hindi)\b/i.test(content)) return "Hindi";
-  if (/\b(?:nepali\s+ma|say\s+in\s+nepali)\b/i.test(content)) return "Nepali";
-  if (/\b(?:maithili\s+me|say\s+in\s+maithili)\b/i.test(content)) {
-    return "Maithili";
-  }
-  if (/\benglish\b/i.test(content)) return "English";
-  if (LANGUAGE_HINTS.Malayalam.test(content)) return "Malayalam";
-  if (LANGUAGE_HINTS.Maithili.test(content)) return "Maithili";
-  if (LANGUAGE_HINTS.Nepali.test(content)) return "Nepali";
-  if (LANGUAGE_HINTS.Hindi.test(content)) return "Hindi";
   return "English";
 }
 
@@ -105,13 +130,14 @@ export function askLocalVaultAgent(
     /\b(paid|collected|received)\b/i.test(question) ||
     /प्राप्त|मिल|അടച്ചു|ലഭിച്ചു|പണമടച്ചു/.test(question);
   const asksDue =
-    /\b(unpaid|pending|due|udhar|udharo|balance)\b/i.test(question) ||
-    /बाकी|बाँकी|बकाया|उधार|तिर्न|കുടിശ്ശിക|അടയ്ക്കേണ്ട|ബാക്കി/.test(question);
+    /\b(unpaid|pending|due|udhar|udharo|baki|baaki|tirna|balance)\b/i.test(
+      question,
+    ) || /बाकी|बाँकी|बकाया|उधार|तिर्न|കുടിശ്ശിക|അടയ്ക്കേണ്ട|ബാക്കി/.test(question);
   const asksTotal =
     /\b(total|volume|sum|how much|summary|overview)\b/i.test(question) ||
     /कुल|जम्मा|कतेक|ആകെ|മൊത്തം/.test(question);
   const asksCount =
-    /\b(how many|count|number of)\b/i.test(question) ||
+    /\b(how many|count|number of|kitne|kitni|kati|katek)\b/i.test(question) ||
     /कितने|कितनी|संख्या|कति(?:\s*(?:वटा|इनभ्वाइस|बिल|चालान))?|எണ്ണം|എത്ര(?:\s*(?:എണ്ണം|ഇൻവോയ്സ്|ബിൽ))?/.test(
       question,
     );
@@ -134,6 +160,42 @@ export function askLocalVaultAgent(
     return preferredName
       ? `I remember your name is ${preferredName}.${remembered}`
       : `I haven’t saved any personal context yet.${remembered}`;
+  }
+
+  if (language === "HindiRoman") {
+    if (asksDue) {
+      return `${unpaid.length} invoices ka payment pending hai. Total baki: ${renderAmounts(ledger.overview.pending)}.`;
+    }
+    if (asksPaid) {
+      return `${paidCount} invoices ka payment mil gaya hai. Total received: ${renderAmounts(ledger.overview.collected)}.`;
+    }
+    if (asksCount && !asksTotal) {
+      return `Aapke vault mein ${invoices.length} invoices hain.`;
+    }
+    if (asksTotal) {
+      return `${invoices.length} invoices ka total volume ${renderAmounts(ledger.overview.volume)} hai.`;
+    }
+    return `Main badhiya hoon${preferredName ? `, ${preferredName}` : ""}! Aap batao, aaj kis cheez mein help karun?`;
+  }
+
+  if (language === "NepaliRoman") {
+    if (asksDue) {
+      return `${unpaid.length} invoice ko bhuktani baki chha. Jam'ma baki: ${renderAmounts(ledger.overview.pending)}.`;
+    }
+    if (asksCount && !asksTotal) {
+      return `Tapai ko vault ma ${invoices.length} invoice chhan.`;
+    }
+    return `Ma thik chhu${preferredName ? `, ${preferredName}` : ""}! Tapai lai aaja ke ma sahayog garum?`;
+  }
+
+  if (language === "MaithiliRoman") {
+    if (asksDue) {
+      return `${unpaid.length} invoice ke payment baki achhi. Kul baki: ${renderAmounts(ledger.overview.pending)}.`;
+    }
+    if (asksCount && !asksTotal) {
+      return `Ahan ke vault me ${invoices.length} invoice achhi.`;
+    }
+    return `Ham bhal achhi${preferredName ? `, ${preferredName}` : ""}! Ahan bataau, aaj ki madad kari?`;
   }
 
   if (language === "Malayalam") {
@@ -203,7 +265,7 @@ export function askLocalVaultAgent(
     if (asksTotal) {
       return `${invoices.length} इनवॉइस का कुल वॉल्यूम: ${renderAmounts(ledger.overview.volume)}।`;
     }
-    return `नमस्ते${preferredName ? `, ${preferredName}` : ""}! मैं आपके इनवॉइस और रोज़मर्रा के व्यवसाय के काम में मदद के लिए यहाँ हूँ। आप किस पर काम करना चाहेंगे?`;
+    return `मैं ठीक हूँ${preferredName ? `, ${preferredName}` : ""}! बताइए, आज किस काम में मदद करूँ?`;
   }
 
   if (language === "Nepali") {
@@ -238,7 +300,7 @@ export function askLocalVaultAgent(
     if (asksTotal) {
       return `${invoices.length} इनभ्वाइसको जम्मा कारोबार: ${renderAmounts(ledger.overview.volume)}।`;
     }
-    return `नमस्कार${preferredName ? `, ${preferredName}` : ""}! म तपाईंका इनभ्वाइस र दैनिक व्यवसायका काममा सहयोग गर्न यहाँ छु। के गर्न चाहनुहुन्छ?`;
+    return `म सन्चै छु${preferredName ? `, ${preferredName}` : ""}! आज के कुरामा सहयोग गरूँ?`;
   }
 
   if (language === "Maithili") {
@@ -273,7 +335,7 @@ export function askLocalVaultAgent(
     if (asksTotal) {
       return `${invoices.length} इनवॉइसक कुल वॉल्यूम: ${renderAmounts(ledger.overview.volume)}।`;
     }
-    return `नमस्कार${preferredName ? `, ${preferredName}` : ""}! हम अहाँक इनवॉइस आ रोजक व्यवसायिक काजमे मदद करबाक लेल एतय छी। की करबाक अछि?`;
+    return `हम नीक छी${preferredName ? `, ${preferredName}` : ""}! कहू, आइ अहाँक कोन काजमे मदद करी?`;
   }
 
   if (asksLargest) {
@@ -314,5 +376,5 @@ export function askLocalVaultAgent(
       ? `There are ${unpaid.length} unpaid invoices totaling ${renderAmounts(ledger.overview.pending)}. You can send a party statement from Parties / Khata.`
       : "There are no unpaid invoices to remind customers about.";
   }
-  return `Hello${preferredName ? `, ${preferredName}` : ""}! I’m here to help with your invoices and day-to-day business tasks. What would you like to work on?`;
+  return `I’m doing well${preferredName ? `, ${preferredName}` : ""}, thanks for asking. What can I help you with today?`;
 }

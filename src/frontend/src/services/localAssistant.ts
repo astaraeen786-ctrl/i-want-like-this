@@ -9,9 +9,6 @@ import type {
 } from "@/types";
 import {
   type AssistantAudioInput,
-  CLOUD_AI_CONSENT_MESSAGE,
-  CLOUD_AI_UNAVAILABLE_MESSAGE,
-  OllamaUnavailableError,
   askAssistantWithMode,
   conversationSummary,
 } from "./aiAssistant";
@@ -95,7 +92,12 @@ export async function listLocalConversations(): Promise<ConversationSummary[]> {
         record.ciphertext,
         getVaultKey(),
       );
-      return conversationSummary(value.conversation, value.messages);
+      return {
+        ...conversationSummary(value.conversation, value.messages),
+        userMessageCount: value.messages.filter(
+          (message) => message.role === "user",
+        ).length,
+      };
     }),
   );
   return conversations.sort((left, right) => right.updatedAt - left.updatedAt);
@@ -238,7 +240,7 @@ export async function sendLocalAssistantMessage(
   };
   await saveAssistantMemory(memory);
   let reply: string;
-  let assistantMode: "live" | "ollama" | "vault" = "vault";
+  let assistantSource: "cloud" | "ollama" | "offline" = "offline";
   if (
     typeof navigator !== "undefined" &&
     !navigator.onLine &&
@@ -257,20 +259,11 @@ export async function sendLocalAssistantMessage(
         audioInput,
       );
       reply = result.reply;
-      assistantMode = result.mode;
+      assistantSource = result.source;
     } catch (cause) {
       if (audioInput) throw cause;
-      const message = cause instanceof Error ? cause.message : "";
-      const canUseLocalVault =
-        settings.aiProvider === "auto" ||
-        settings.aiProvider === "ollama" ||
-        cause instanceof OllamaUnavailableError ||
-        message === CLOUD_AI_UNAVAILABLE_MESSAGE ||
-        message === CLOUD_AI_CONSENT_MESSAGE ||
-        /could not connect|took too long to respond/i.test(message);
-      if (!canUseLocalVault) throw cause;
       reply = askLocalVaultAgent(normalized, invoices, replyLanguage, memory);
-      assistantMode = "vault";
+      assistantSource = "offline";
     }
   }
   const createdAt = Date.now();
@@ -297,5 +290,5 @@ export async function sendLocalAssistantMessage(
     conversation: updatedConversation,
     messages,
   });
-  return { userMessage, assistantMessage, assistantMode };
+  return { userMessage, assistantMessage, assistantSource };
 }

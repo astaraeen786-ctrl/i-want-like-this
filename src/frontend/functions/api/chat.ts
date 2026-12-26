@@ -43,10 +43,14 @@ const WORKERS_AI_MODELS = [
   "@cf/meta/llama-3.2-3b-instruct",
 ] as const;
 const OPENROUTER_MODELS = [
-  "openrouter/free",
   "google/gemma-3-27b-it:free",
   "meta-llama/llama-3.3-70b-instruct:free",
+  "mistralai/mistral-small-3.1-24b-instruct:free",
+  "qwen/qwen3-4b:free",
+  "openrouter/free",
 ] as const;
+const ASSISTANT_SYSTEM_PROMPT =
+  "Act as Pearly, a sharp, warm, natural business manager. Always reply in exactly the language and writing system the user uses: use friendly Roman Hindi/Hinglish for Roman Hindi, Devanagari Hindi for Devanagari Hindi, and the user's language and script for Nepali, Maithili, Malayalam, or English. Follow the latest user's language when the conversation contains multiple languages. Keep replies concise and conversational. Do not volunteer invoice statistics, totals, or lists unless asked. Use only supplied invoice data and never invent facts. Return only a JSON object with one string field named response.";
 
 async function readLimitedBody(
   request: Request,
@@ -202,10 +206,14 @@ export async function onRequest(
         400,
       );
     }
-    const messages = validateMessages(payload);
-    if (!messages) {
+    const validatedMessages = validateMessages(payload);
+    if (!validatedMessages) {
       return jsonResponse({ error: "The chat messages are invalid." }, 400);
     }
+    const messages: ChatMessage[] = [
+      { role: "system", content: ASSISTANT_SYSTEM_PROMPT },
+      ...validatedMessages,
+    ];
     let audio: AudioInput | undefined;
     if (payload !== null && typeof payload === "object") {
       const candidate = payload as Record<string, unknown>;
@@ -256,7 +264,7 @@ export async function onRequest(
                 temperature: 0.7,
                 max_tokens: 512,
               }),
-              signal: AbortSignal.timeout(12_000),
+              signal: AbortSignal.timeout(7_000),
             },
           );
           const responseBody = await response.text();
@@ -296,10 +304,10 @@ export async function onRequest(
         }
       }
     }
-    const apiKey = env.GEMINI_API_KEY?.trim();
-    if (openRouterApiKey && !audio && openRouterFailure && !apiKey) {
+    if (openRouterApiKey && !audio && openRouterFailure) {
       return upstreamFailureResponse(openRouterFailure);
     }
+    const apiKey = env.GEMINI_API_KEY?.trim();
     if (env.AI && !audio && !openRouterApiKey) {
       for (const model of WORKERS_AI_MODELS) {
         try {
@@ -356,40 +364,35 @@ export async function onRequest(
       });
     }
     const useBearerAuth = apiKey.startsWith("AQ.");
+    const geminiSignal = AbortSignal.timeout(5_000);
     const requestModel = async (
       model: string,
       useBearer: boolean,
     ): Promise<{ response: Response; body: string }> => {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 4_000);
-      try {
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(useBearer
-                ? { Authorization: `Bearer ${apiKey}` }
-                : { "x-goog-api-key": apiKey }),
-            },
-            signal: controller.signal,
-            body: JSON.stringify({
-              ...(systemText
-                ? { systemInstruction: { parts: [{ text: systemText }] } }
-                : {}),
-              contents,
-              generationConfig: {
-                temperature: 0.7,
-                maxOutputTokens: 512,
-              },
-            }),
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(useBearer
+              ? { Authorization: `Bearer ${apiKey}` }
+              : { "x-goog-api-key": apiKey }),
           },
-        );
-        return { response, body: await response.text() };
-      } finally {
-        clearTimeout(timeout);
-      }
+          signal: geminiSignal,
+          body: JSON.stringify({
+            ...(systemText
+              ? { systemInstruction: { parts: [{ text: systemText }] } }
+              : {}),
+            contents,
+            generationConfig: {
+              temperature: 0.7,
+              maxOutputTokens: 512,
+            },
+          }),
+        },
+      );
+      return { response, body: await response.text() };
     };
     const requestModelWithAuthFallback = async (
       modelName: string,
@@ -435,18 +438,10 @@ export async function onRequest(
         }
         return jsonResponse({ reply });
       } catch (error) {
-        if (
-          openRouterFailure &&
-          error !== null &&
-          typeof error === "object" &&
-          "name" in error &&
-          error.name === "AbortError"
-        ) {
-          return upstreamFailureResponse(openRouterFailure);
-        }
         lastError = error;
         lastResponse = undefined;
         lastResponseBody = "";
+        if (geminiSignal.aborted) break;
         continue;
       }
     }
