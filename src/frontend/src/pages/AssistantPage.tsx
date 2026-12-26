@@ -454,7 +454,7 @@ export default function AssistantPage() {
       ? "Live Cloud AI"
       : assistantSource === "ollama"
         ? "Local Ollama"
-        : "Local Vault Agent";
+        : "Pearly AI";
   const statusClassName =
     assistantSource === "cloud" && isOnline
       ? "border-success/30 bg-success/10 text-success"
