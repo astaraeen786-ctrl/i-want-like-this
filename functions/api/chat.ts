@@ -2,6 +2,7 @@ interface Env {
   AI?: {
     run(model: string, input: { messages: ChatMessage[] }): Promise<unknown>;
   };
+  OPENROUTER_API_KEY?: string;
   GEMINI_API_KEY?: string;
 }
 
@@ -34,6 +35,10 @@ const GEMINI_MODEL_FALLBACKS = [
 const WORKERS_AI_MODELS = [
   "@cf/meta/llama-3.1-8b-instruct-fast",
   "@cf/meta/llama-3.2-3b-instruct",
+] as const;
+const OPENROUTER_MODELS = [
+  "openrouter/free",
+  "meta-llama/llama-3.3-70b-instruct:free",
 ] as const;
 
 async function readLimitedBody(
@@ -215,6 +220,38 @@ export async function onRequest(
 
     if (!messages.some((message) => message.role === "user")) {
       return jsonResponse({ error: "The chat needs a user message." }, 400);
+    }
+    const openRouterApiKey = env.OPENROUTER_API_KEY?.trim();
+    if (openRouterApiKey && !audio) {
+      for (const model of OPENROUTER_MODELS) {
+        try {
+          const response = await fetch(
+            "https://openrouter.ai/api/v1/chat/completions",
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${openRouterApiKey}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                model,
+                messages,
+                temperature: 0.7,
+                max_tokens: 512,
+              }),
+              signal: AbortSignal.timeout(12_000),
+            },
+          );
+          if (!response.ok) continue;
+          const result: {
+            choices?: Array<{ message?: { content?: string } }>;
+          } = await response.json();
+          const reply = result.choices?.[0]?.message?.content?.trim();
+          if (reply) return jsonResponse({ reply });
+        } catch {
+          // Try the next OpenRouter model or the configured fallback provider.
+        }
+      }
     }
     const apiKey = env.GEMINI_API_KEY?.trim();
     if (env.AI && !audio) {
