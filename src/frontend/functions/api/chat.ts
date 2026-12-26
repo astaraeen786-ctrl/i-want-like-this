@@ -1,4 +1,10 @@
 interface Env {
+  AI?: {
+    run(
+      model: string,
+      input: { messages: ChatMessage[] },
+    ): Promise<unknown>;
+  };
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
 }
@@ -17,7 +23,6 @@ const MAX_REQUEST_BYTES = 1_048_576;
 const MAX_MESSAGES = 64;
 const MAX_MESSAGE_LENGTH = 262_144;
 const GEMINI_MODEL_FALLBACKS = [
-  "gemini-3.8-flash",
   "gemini-2.5-flash",
   "gemini-flash-latest",
 ] as const;
@@ -85,6 +90,19 @@ function validateMessages(value: unknown): ChatMessage[] | null {
   return messages;
 }
 
+function getWorkersAiReply(result: unknown): string | null {
+  if (typeof result === "string") return result.trim() || null;
+  if (
+    result !== null &&
+    typeof result === "object" &&
+    "response" in result &&
+    typeof result.response === "string"
+  ) {
+    return result.response.trim() || null;
+  }
+  return null;
+}
+
 async function getUpstreamError(response: Response): Promise<string> {
   const body = await response.text();
   try {
@@ -137,11 +155,32 @@ export async function onRequest({
     return jsonResponse({ error: "The chat messages are invalid." }, 400);
   }
 
-  const apiKey = env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    return jsonResponse({ error: "Built-in Cloud AI is not configured." }, 503);
+  if (!messages.some((message) => message.role === "user")) {
+    return jsonResponse({ error: "The chat needs a user message." }, 400);
   }
-  const model = env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+  const apiKey = env.GEMINI_API_KEY?.trim();
+  if (env.AI) {
+    try {
+      const aiResult = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+        messages,
+      });
+      const reply = getWorkersAiReply(aiResult);
+      if (reply) return jsonResponse({ reply });
+    } catch {
+      // Fall back to Gemini when Workers AI is unavailable.
+    }
+  }
+  if (!apiKey) {
+    return jsonResponse(
+      {
+        error: env.AI
+          ? "Cloudflare Workers AI could not respond and Gemini fallback is not configured."
+          : "Built-in Cloud AI is not configured.",
+      },
+      env.AI ? 502 : 503,
+    );
+  }
+  const model = env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
   if (!/^[a-zA-Z0-9._-]+$/.test(model)) {
     return jsonResponse(
       { error: "The configured Cloud AI model is invalid." },
@@ -153,9 +192,6 @@ export async function onRequest({
     .filter((message) => message.role === "system")
     .map((message) => message.content)
     .join("\n");
-  if (!messages.some((message) => message.role === "user")) {
-    return jsonResponse({ error: "The chat needs a user message." }, 400);
-  }
   const contents = messages
     .filter((message) => message.role !== "system")
     .map((message) => ({
