@@ -1,3 +1,4 @@
+function sanitizeDisplayLabel(v?:string|null){if(!v)return"Unnamed Party";const s=v.trim();return/[\u0080-\u009F\uFFFD]/.test(s)||(/[^\x20-\x7E\u0900-\u0D7F]/.test(s)&&s.length>8)?"Locked / Legacy Encrypted Party":s;}
 import { PageContainer } from "@/components/PageContainer";
 import { InvoiceList } from "@/components/invoices/InvoiceList";
 import { UploadZone } from "@/components/invoices/UploadZone";
