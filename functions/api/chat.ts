@@ -160,14 +160,17 @@ export async function onRequest({
   }
   const apiKey = env.GEMINI_API_KEY?.trim();
   if (env.AI) {
-    try {
-      const aiResult = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
-        messages,
-      });
-      const reply = getWorkersAiReply(aiResult);
-      if (reply) return jsonResponse({ reply });
-    } catch {
-      // Fall back to Gemini when Workers AI is unavailable.
+    for (const model of [
+      "@cf/meta/llama-3.2-3b-instruct",
+      "@cf/meta/llama-3.1-8b-instruct",
+    ]) {
+      try {
+        const aiResult = await env.AI.run(model, { messages });
+        const reply = getWorkersAiReply(aiResult);
+        if (reply) return jsonResponse({ reply });
+      } catch {
+        // Try the next Workers AI model or Gemini.
+      }
     }
   }
   if (!apiKey) {

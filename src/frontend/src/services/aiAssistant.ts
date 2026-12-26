@@ -91,8 +91,9 @@ async function requestJson(
       throw new Error(CLOUD_AI_UNAVAILABLE_MESSAGE);
     }
     const controller = new AbortController();
-    const cloudTimeoutMs =
-      settings.aiProvider === "auto" ? Math.min(timeoutMs, 15_000) : timeoutMs;
+    const cloudTimeoutMs = useBuiltInEndpoint
+      ? Math.min(timeoutMs, 25_000)
+      : timeoutMs;
     const timeout = window.setTimeout(() => controller.abort(), cloudTimeoutMs);
     const geminiModel = settings.ollamaModel.trim() || DEFAULT_GEMINI_MODEL;
     let response: Response;
