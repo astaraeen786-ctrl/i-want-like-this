@@ -24,8 +24,11 @@ const MAX_MESSAGES = 64;
 const MAX_MESSAGE_LENGTH = 262_144;
 const GEMINI_MODEL_FALLBACKS = [
   "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
   "gemini-flash-latest",
+  "gemini-2.5-pro",
 ] as const;
+const RETRYABLE_GEMINI_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
 
 async function readLimitedBody(
   request: Request,
@@ -243,7 +246,12 @@ export async function onRequest({
   try {
     response = await requestModelWithAuthFallback(models[0]);
     for (const fallback of models.slice(1)) {
-      if (response.ok || ![400, 404].includes(response.status)) break;
+      if (
+        response.ok ||
+        !RETRYABLE_GEMINI_STATUSES.has(response.status)
+      ) {
+        break;
+      }
       response = await requestModelWithAuthFallback(fallback);
     }
   } catch {
