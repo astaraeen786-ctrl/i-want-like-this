@@ -1,5 +1,6 @@
 interface Env {
   GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
 }
 
 interface PagesFunctionContext {
@@ -15,6 +16,11 @@ interface ChatMessage {
 const MAX_REQUEST_BYTES = 1_048_576;
 const MAX_MESSAGES = 64;
 const MAX_MESSAGE_LENGTH = 262_144;
+const GEMINI_MODEL_FALLBACKS = [
+  "gemini-3.8-flash",
+  "gemini-2.5-flash",
+  "gemini-flash-latest",
+] as const;
 
 async function readLimitedBody(
   request: Request,
@@ -135,6 +141,13 @@ export async function onRequest({
   if (!apiKey) {
     return jsonResponse({ error: "Built-in Cloud AI is not configured." }, 503);
   }
+  const model = env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+  if (!/^[a-zA-Z0-9._-]+$/.test(model)) {
+    return jsonResponse(
+      { error: "The configured Cloud AI model is invalid." },
+      500,
+    );
+  }
 
   const systemText = messages
     .filter((message) => message.role === "system")
@@ -152,7 +165,7 @@ export async function onRequest({
   const useBearerAuth = apiKey.startsWith("AQ.");
   const requestModel = (model: string, useBearer: boolean) =>
     fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
         method: "POST",
         headers: {
@@ -170,25 +183,29 @@ export async function onRequest({
         }),
       },
     );
-  let response: Response;
-  try {
-    response = await requestModel("gemini-2.5-flash", useBearerAuth);
+  const requestModelWithAuthFallback = async (
+    modelName: string,
+  ): Promise<Response> => {
+    let response = await requestModel(modelName, useBearerAuth);
     if (
       useBearerAuth &&
       !response.ok &&
       [400, 401, 403].includes(response.status)
     ) {
-      response = await requestModel("gemini-2.5-flash", false);
+      response = await requestModel(modelName, false);
     }
-    if (!response.ok && [400, 404].includes(response.status)) {
-      response = await requestModel("gemini-2.0-flash", useBearerAuth);
-      if (
-        useBearerAuth &&
-        !response.ok &&
-        [400, 401, 403].includes(response.status)
-      ) {
-        response = await requestModel("gemini-2.0-flash", false);
-      }
+    return response;
+  };
+  const models = [
+    model,
+    ...GEMINI_MODEL_FALLBACKS.filter((fallback) => fallback !== model),
+  ];
+  let response: Response;
+  try {
+    response = await requestModelWithAuthFallback(models[0]);
+    for (const fallback of models.slice(1)) {
+      if (response.ok || ![400, 404].includes(response.status)) break;
+      response = await requestModelWithAuthFallback(fallback);
     }
   } catch {
     return jsonResponse(

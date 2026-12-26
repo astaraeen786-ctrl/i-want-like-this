@@ -106,7 +106,7 @@ export default function SettingsPage() {
                                 ollamaModel:
                                   draft.cloudProvider === "groq"
                                     ? "llama-3.1-8b-instant"
-                                    : "gemini-2.5-flash",
+                                    : "gemini-3.8-flash",
                               }),
                         })
                       }
@@ -142,7 +142,7 @@ export default function SettingsPage() {
                         onClick={() =>
                           update({
                             cloudProvider: "gemini",
-                            ollamaModel: "gemini-2.5-flash",
+                            ollamaModel: "gemini-3.8-flash",
                           })
                         }
                         className="rounded-full"

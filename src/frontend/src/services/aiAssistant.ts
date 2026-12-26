@@ -24,6 +24,7 @@ export const CLOUD_AI_UNAVAILABLE_MESSAGE =
   "Add a cloud API key in Settings to use Pearly AI on this device.";
 export const CLOUD_AI_CONSENT_MESSAGE =
   "Enable remote invoice processing in Settings before sending vault data to this cloud provider.";
+const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
 
 export class OllamaUnavailableError extends Error {
   constructor() {
@@ -89,12 +90,13 @@ async function requestJson(
     const cloudTimeoutMs =
       settings.aiProvider === "auto" ? Math.min(timeoutMs, 15_000) : timeoutMs;
     const timeout = window.setTimeout(() => controller.abort(), cloudTimeoutMs);
+    const geminiModel = settings.ollamaModel.trim() || DEFAULT_GEMINI_MODEL;
     let response: Response;
     try {
       const endpoint = useBuiltInEndpoint
         ? "/api/chat"
         : settings.cloudProvider === "gemini"
-          ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(settings.ollamaModel)}:generateContent`
+          ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`
           : "https://api.groq.com/openai/v1/chat/completions";
       const systemText = messages
         .filter((message) => message.role === "system")
