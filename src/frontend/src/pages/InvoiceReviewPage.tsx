@@ -1,3 +1,4 @@
+function cleanPartyText(v:unknown):string{const s=typeof v==="string"?v.trim():"";if(!s)return"Unnamed Party";if(/[\u0080-\u009F\uFFFD]/.test(s)||(/[^\x20-\x7E\u0900-\u0D7F]/.test(s)&&s.length>6))return"Legacy Encrypted Record";return s;}
 import { PageContainer, SurfaceCard } from "@/components/PageContainer";
 import { PaymentStatusBadge } from "@/components/PaymentStatusBadge";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -673,7 +674,7 @@ export default function InvoiceReviewPage() {
               <Input
                 id="vendor"
                 data-ocid="review.vendor_input"
-                value={draft.vendor}
+                value={cleanPartyText(draft.vendor)}
                 onChange={(e) => patchDraft({ vendor: e.target.value })}
                 className="mt-1.5 rounded-xl transition-smooth"
                 placeholder="Vendor name"

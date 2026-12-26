@@ -1,3 +1,4 @@
+function cleanPartyText(v:unknown):string{const s=typeof v==="string"?v.trim():"";if(!s)return"Unnamed Party";if(/[\u0080-\u009F\uFFFD]/.test(s)||(/[^\x20-\x7E\u0900-\u0D7F]/.test(s)&&s.length>6))return"Legacy Encrypted Record";return s;}
 function sanitizeDisplayLabel(v?:string|null){if(!v)return"Unnamed Party";const s=v.trim();return/[\u0080-\u009F\uFFFD]/.test(s)||(/[^\x20-\x7E\u0900-\u0D7F]/.test(s)&&s.length>8)?"Locked / Legacy Encrypted Party":s;}
 import { PageContainer } from "@/components/PageContainer";
 import { InvoiceList } from "@/components/invoices/InvoiceList";
@@ -55,13 +56,13 @@ export default function InvoicesPage() {
         >
           {cards.map((card, index) => (
             <article
-              key={card.label}
+              key={cleanPartyText(card.label)}
               data-ocid={`ledger.summary_card.${index + 1}`}
               className="glass animate-bubble-pop lift rounded-bubble p-4 sm:p-5"
               style={{ animationDelay: `${index * 45}ms` }}
             >
               <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {card.label}
+                {cleanPartyText(card.label)}
               </h2>
               <div
                 className="mt-2 min-h-12 space-y-0.5"
