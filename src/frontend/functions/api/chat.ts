@@ -208,6 +208,28 @@ export async function onRequest(
         400,
       );
     }
+    if (
+      (env.OPENROUTER_API_KEY?.trim() || env.GEMINI_API_KEY?.trim()) &&
+      payload !== null &&
+      typeof payload === "object"
+    ) {
+      const candidate = payload as Record<string, unknown>;
+      const hasUserMessage =
+        Array.isArray(candidate.messages) &&
+        candidate.messages.some(
+          (message) =>
+            message !== null &&
+            typeof message === "object" &&
+            "role" in message &&
+            message.role === "user",
+        );
+      if (
+        candidate.ping === true ||
+        (Array.isArray(candidate.messages) && !hasUserMessage)
+      ) {
+        return jsonResponse({ ok: true, reply: "ready" });
+      }
+    }
     const validatedMessages = validateMessages(payload);
     if (!validatedMessages) {
       return jsonResponse({ error: "The chat messages are invalid." }, 400);
